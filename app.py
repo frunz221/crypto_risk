@@ -21,3 +21,16 @@ st.write(f"Типичное месячное колебание: около ±{m
          f"Для {amount} € это примерно от {amount * (1 - monthly):.0f} до {amount * (1 + monthly):.0f} €.")
 
 st.caption("Расчёт основан на данных за 2023-2026 и не является инвестиционной рекомендацией.")
+
+import matplotlib.pyplot as plt
+
+pct = (df["volatility"] < row["volatility"]).mean()
+st.write(f"**{coin}** рискованнее, чем {pct:.0%} монет выборки.")
+
+fig, ax = plt.subplots()
+ax.scatter(df["log_cap"], df["volatility"], alpha=0.5, label="Все монеты")
+ax.scatter(row["log_cap"], row["volatility"], color="red", s=120, label=coin)
+ax.set_xlabel("log10 рыночной капитализации")
+ax.set_ylabel("Годовая волатильность")
+ax.legend()
+st.pyplot(fig)
