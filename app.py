@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
-import plotly.graph_objects as go  # НОВОЕ
+import plotly.graph_objects as go 
 from pathlib import Path
 
 st.set_page_config(page_title="Индикатор волатильности", page_icon="📊")
@@ -9,7 +9,7 @@ st.set_page_config(page_title="Индикатор волатильности", p
 BASE = Path(__file__).parent
 df = pd.read_csv(BASE / "crypto_data.csv", index_col=0)
 hist = pd.read_csv(BASE / "vol_history.csv", index_col=0, parse_dates=True)
-ohlc = pd.read_csv(BASE / "ohlc.csv", parse_dates=["Date"])  # НОВОЕ
+ohlc = pd.read_csv(BASE / "ohlc.csv", parse_dates=["Date"]) 
 
 st.title("Индикатор волатильности криптовалют")
 
