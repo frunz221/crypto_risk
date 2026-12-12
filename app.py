@@ -8,6 +8,10 @@ st.set_page_config(page_title="Индикатор волатильности", p
 DATA_PATH = Path(__file__).parent / "crypto_data.csv"
 df = pd.read_csv(DATA_PATH, index_col=0)
 
+# НОВОЕ (место 1): загрузка истории волатильности
+HIST_PATH = Path(__file__).parent / "vol_history.csv"
+hist = pd.read_csv(HIST_PATH, index_col=0, parse_dates=True)
+
 st.title("Индикатор волатильности криптовалют")
 
 tab1, tab2 = st.tabs(["Монета", "Как это работает"])
@@ -44,6 +48,25 @@ with tab1:
     ax.set_ylabel("Годовая волатильность")
     ax.legend()
     st.pyplot(fig)
+
+    # НОВОЕ (место 2): график волатильности во времени
+    st.subheader("Как менялась волатильность")
+    if coin in hist.columns:
+        show_btc = st.checkbox("Сравнить с BTC", value=(coin != "BTC-USD"))
+
+        fig2, ax2 = plt.subplots()
+        ax2.plot(hist.index, hist[coin], color="red", label=coin)
+        if show_btc and coin != "BTC-USD":
+            ax2.plot(hist.index, hist["BTC-USD"], alpha=0.6, label="BTC-USD")
+        ax2.axhline(row["expected_vol"], linestyle="--", color="gray",
+                    label="Норма для её размера")
+        ax2.set_ylabel("Годовая волатильность (окно 30 дней)")
+        ax2.legend()
+        fig2.autofmt_xdate()
+        st.pyplot(fig2)
+        st.caption("Каждая точка показывает волатильность за предыдущие 30 дней.")
+    else:
+        st.warning("Для этой монеты нет истории волатильности.")
 
     st.markdown("---")
     monthly = row["volatility"] / (12 ** 0.5)
