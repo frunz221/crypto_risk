@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
+import plotly.graph_objects as go  # НОВОЕ
 from pathlib import Path
 
 st.set_page_config(page_title="Индикатор волатильности", page_icon="📊")
@@ -8,6 +9,7 @@ st.set_page_config(page_title="Индикатор волатильности", p
 BASE = Path(__file__).parent
 df = pd.read_csv(BASE / "crypto_data.csv", index_col=0)
 hist = pd.read_csv(BASE / "vol_history.csv", index_col=0, parse_dates=True)
+ohlc = pd.read_csv(BASE / "ohlc.csv", parse_dates=["Date"])  # НОВОЕ
 
 st.title("Индикатор волатильности криптовалют")
 
@@ -39,6 +41,32 @@ with tab1:
                 "при таком размере и возрасте.")
     else:
         st.info("Риск этой монеты близок к норме для её размера и возраста.")
+
+    # НОВОЕ: свечной график
+    st.subheader("Свечной график")
+    days = st.radio("Период, дней", [30, 90, 180], index=1, horizontal=True)
+    d = ohlc[ohlc["Ticker"] == coin].tail(days)
+
+    if len(d) > 0:
+        fig_c = go.Figure(go.Candlestick(
+            x=d["Date"], open=d["Open"], high=d["High"],
+            low=d["Low"], close=d["Close"],
+            increasing_line_color="#2ecc71", increasing_fillcolor="#2ecc71",
+            decreasing_line_color="#e74c3c", decreasing_fillcolor="#e74c3c",
+        ))
+        fig_c.update_layout(
+            xaxis_rangeslider_visible=False,
+            template="plotly_dark",
+            height=400,
+            margin=dict(l=10, r=10, t=10, b=10),
+            yaxis_title="Цена, $",
+        )
+        st.plotly_chart(fig_c)
+        st.caption("Зелёная свеча: цена за день выросла, красная: упала. "
+                   "Тонкие линии показывают минимум и максимум дня: "
+                   "чем длиннее свеча, тем выше волатильность в этот день.")
+    else:
+        st.warning("Для этой монеты нет данных свечей.")
 
     fig, ax = plt.subplots()
     ax.scatter(df["log_cap"], df["volatility"], alpha=0.5, label="Все монеты")
