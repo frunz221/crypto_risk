@@ -1,3 +1,4 @@
+import html as _html
 import json
 import time
 from datetime import datetime, timezone
@@ -15,155 +16,256 @@ from plotly.subplots import make_subplots
 st.set_page_config(page_title="Vola · crypto risk terminal", page_icon="📈", layout="wide")
 
 # ---------- палитра ----------
-TEXT, MUTED, ACCENT = "#e7eaf0", "#7d8799", "#4f7cff"
-UP, DOWN, WARN, VIOLET = "#16c784", "#ea3943", "#f5a524", "#a78bfa"
-GRID = "rgba(125,135,153,0.10)"
+TEXT, MUTED, ACCENT = "#f1f2f6", "#8a8fa3", "#7c5cff"
+UP, DOWN, WARN, VIOLET, CYAN = "#19e68c", "#ff3b6b", "#ffb020", "#a78bfa", "#22d3ee"
+GRID = "rgba(255,255,255,0.07)"
 TRANSPARENT = "rgba(0,0,0,0)"
 FONT = "Geist, system-ui, sans-serif"
 RISK_ORDER = ["Низкий", "Средний", "Высокий", "Очень высокий"]
-RISK_COLORS = {"Низкий": "#16c784", "Средний": "#e8c15a",
-               "Высокий": "#f5a524", "Очень высокий": "#ea3943"}
-ASSET_COLORS = ["#4f7cff", "#16c784", "#f5a524", "#ea3943", "#a78bfa",
+RISK_COLORS = {"Низкий": "#19e68c", "Средний": "#ffd166",
+               "Высокий": "#ff9f43", "Очень высокий": "#ff3b6b"}
+ASSET_COLORS = ["#7c5cff", "#19e68c", "#ffb020", "#ff3b6b", "#a78bfa",
                 "#22d3ee", "#f472b6", "#84cc16", "#fb923c", "#94a3b8"]
+TONES = {"acc": ACCENT, "up": UP, "down": DOWN, "warn": WARN, "cyan": CYAN}
 
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap');
 :root {
-  --bg:#0a0b0f; --panel:#10131a; --panel2:#161a23; --line:#1f2430; --line2:#2a3140;
-  --text:#e7eaf0; --muted:#7d8799; --acc:#4f7cff; --up:#16c784; --down:#ea3943; --warn:#f5a524;
+  --bg:#050507; --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.075);
+  --bd:rgba(255,255,255,.09); --bd2:rgba(255,255,255,.17); --text:#f1f2f6; --muted:#8a8fa3;
+  --acc:#7c5cff; --acc2:#a78bfa; --up:#19e68c; --down:#ff3b6b; --warn:#ffb020;
 }
 .stApp {
-  background: radial-gradient(1100px 420px at 12% -8%, rgba(79,124,255,.10), transparent 60%), var(--bg);
+  background:
+    radial-gradient(650px 440px at 16% 6%, rgba(124,92,255,.20), transparent 70%),
+    radial-gradient(560px 400px at 88% 14%, rgba(255,59,107,.10), transparent 70%),
+    radial-gradient(760px 520px at 62% 98%, rgba(34,211,238,.07), transparent 70%),
+    #050507;
+  background-attachment: fixed;
   font-family: 'Geist', system-ui, sans-serif; color: var(--text);
 }
-.block-container { padding-top: 1.1rem; max-width: 1240px; }
+.block-container { padding-top: 1rem; max-width: 1260px; }
 header[data-testid="stHeader"] { background: transparent; }
 footer, #MainMenu { visibility: hidden; }
-h1, h2, h3, h4 { font-family: 'Geist', sans-serif !important; letter-spacing: -0.02em; font-weight: 650; }
-h3 { font-size: 1.15rem !important; margin-top: .4rem; }
+h1, h2, h3, h4 { font-family: 'Geist', sans-serif !important; letter-spacing: -0.025em; font-weight: 650; }
+h3 { font-size: 1.12rem !important; margin-top: .5rem; }
 div[data-testid="stCaptionContainer"], .stCaption { color: var(--muted); }
 
-/* шапка */
+/* ---------- анимации ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes blurIn { from { opacity: 0; filter: blur(10px); transform: translateY(8px); } to { opacity: 1; filter: blur(0); transform: none; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes popIn { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes arcIn { from { stroke-dasharray: 0 100; } }
+@keyframes fadeIn { to { opacity: 1; } }
+@keyframes grow { from { opacity: 0; transform: scaleY(.15); } to { opacity: 1; transform: none; } }
+@keyframes growX { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes float { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(30px,-20px,0) scale(1.12); } }
+@keyframes dust { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: .8; } 100% { transform: translateY(-120px); opacity: 0; } }
+@keyframes sweep { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(25,230,140,.55); } 70% { box-shadow: 0 0 0 8px rgba(25,230,140,0); } 100% { box-shadow: 0 0 0 0 rgba(25,230,140,0); } }
+@keyframes glow { 0%,100% { box-shadow: 0 0 0 rgba(255,59,107,0); } 50% { box-shadow: 0 0 18px rgba(255,59,107,.5); } }
+@keyframes marker { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes flashUp { from { background: rgba(25,230,140,.40); } to { background: transparent; } }
+@keyframes flashDown { from { background: rgba(255,59,107,.40); } to { background: transparent; } }
+@keyframes panelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
+.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.5s cubic-bezier(.3,.7,.2,1) .15s forwards; }
+.arc { animation: arcIn 1.4s cubic-bezier(.2,.7,.2,1) .15s both; }
+.fade { opacity: 0; animation: fadeIn 1.1s ease .6s forwards; }
+.dotpop { transform-box: fill-box; transform-origin: center; animation: popIn .5s cubic-bezier(.2,.8,.2,1.4) 1.1s both; }
+
+/* ---------- стекло ---------- */
+div[data-testid="stMetric"], div[data-testid="stPlotlyChart"], [data-testid="stExpander"],
+div[data-testid="stDataFrame"], .panel {
+  background: var(--glass); border: 1px solid var(--bd); border-radius: 18px;
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 10px 36px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+}
+div[data-testid="stMetric"] { padding: 12px 16px; transition: transform .25s cubic-bezier(.2,.7,.2,1), border-color .25s, box-shadow .25s; }
+div[data-testid="stMetric"]:hover { transform: translateY(-3px); border-color: rgba(124,92,255,.55); box-shadow: 0 16px 40px rgba(124,92,255,.18); }
+div[data-testid="stMetricLabel"] { color: var(--muted); }
+div[data-testid="stMetricValue"] { font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+div[data-testid="stPlotlyChart"] { padding: 8px 8px 0; animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+div[data-testid="stDataFrame"] { overflow: hidden; }
+[data-testid="stExpander"] details[open] > div { animation: rise .35s ease-out; }
+div[data-testid="stToast"] { border: 1px solid var(--bd2); border-radius: 14px; background: rgba(20,20,28,.85); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.panel { padding: 16px 18px; animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+
+/* ---------- шапка и лента ---------- */
 .topbar { display:flex; align-items:center; justify-content:space-between; padding: 4px 0 10px; }
 .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.55rem; letter-spacing:-.04em; }
 .brand-sub { color:var(--muted); font-size:.82rem; font-weight:500; letter-spacing:0; margin-left:6px; }
 .topnote { color:var(--muted); font-size:.85rem; }
-
-/* бегущая лента */
-.tape { overflow:hidden; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
-  margin: 2px 0 6px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
-.tape-track { display:inline-flex; white-space:nowrap; animation: tape 70s linear infinite; will-change: transform; padding: 8px 0; }
+.tape { overflow:hidden; border:1px solid var(--bd); border-radius:14px; margin: 2px 0 6px; background: var(--glass);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.tape-track { display:inline-flex; white-space:nowrap; animation: tape 70s linear infinite; will-change: transform; padding: 9px 0; }
 .tape:hover .tape-track { animation-play-state: paused; }
 .tape-half { display:inline-flex; gap:30px; padding-right:30px; }
 .tape-item { display:inline-flex; gap:8px; align-items:baseline; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius:6px; }
-.tape-sym { font-weight:600; }
-.tape-price { color:#b4bccb; }
-@keyframes tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.tape-sym { font-weight:600; } .tape-price { color:#b9bccb; }
 .up { color: var(--up); } .down { color: var(--down); }
 .flash-up { animation: flashUp 1.3s ease-out; } .flash-down { animation: flashDown 1.3s ease-out; }
-@keyframes flashUp { from { background: rgba(22,199,132,.40); } to { background: transparent; } }
-@keyframes flashDown { from { background: rgba(234,57,67,.40); } to { background: transparent; } }
-
-/* индикатор «онлайн» */
 .status { color: var(--muted); font-size:.85rem; display:flex; align-items:center; margin-bottom:.4rem; }
-.live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--up);
-  margin-right:8px; animation: pulse 1.8s infinite; }
+.live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--up); margin-right:8px; animation: pulse 1.8s infinite; }
 .live-dot.off { background: var(--warn); animation: none; }
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(22,199,132,.55); } 70% { box-shadow: 0 0 0 8px rgba(22,199,132,0); }
-  100% { box-shadow: 0 0 0 0 rgba(22,199,132,0); }
-}
 
-/* карточки */
-div[data-testid="stMetric"] {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
-  transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
-}
-div[data-testid="stMetric"]:hover { border-color: var(--line2); transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,.4); }
-div[data-testid="stMetricLabel"] { color: var(--muted); }
-div[data-testid="stMetricValue"] { font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-div[data-testid="stPlotlyChart"] {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 6px 0;
-  animation: rise .45s cubic-bezier(.2,.7,.2,1);
-}
-div[data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-[data-testid="stExpander"] { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-[data-testid="stExpander"] details[open] > div { animation: rise .3s ease-out; }
-div[data-testid="stToast"] { border: 1px solid var(--line2); border-radius: 12px; background: var(--panel2); }
+/* ---------- главный блок ---------- */
+.hero { position:relative; overflow:hidden; border-radius:26px; border:1px solid var(--bd); min-height:380px; margin: 4px 0 14px;
+  background: linear-gradient(180deg, rgba(124,92,255,.10), rgba(0,0,0,0) 55%), #06060a;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); animation: rise .8s cubic-bezier(.2,.7,.2,1) both; }
+.hero svg.ridge { position:absolute; inset:0; width:100%; height:100%; }
+.ridge .far, .ridge .mid, .ridge .near { transform-box: fill-box; transform-origin: bottom; animation: grow 1.4s cubic-bezier(.2,.7,.2,1) both; }
+.ridge .mid { animation-delay: .12s; } .ridge .near { animation-delay: .24s; }
+.ridge .glowline { filter: drop-shadow(0 0 7px rgba(124,92,255,.9)); }
+.hero-orb { position:absolute; border-radius:50%; filter: blur(70px); opacity:.45; animation: float 15s ease-in-out infinite alternate; }
+.dust { position:absolute; width:3px; height:3px; border-radius:50%; background: rgba(255,255,255,.7); animation: dust 9s linear infinite; }
+.hero-center { position:absolute; left:0; right:0; top:15%; text-align:center; padding: 0 12px; }
+.hero-lab { color: var(--muted); font-size:.95rem; letter-spacing:.01em; animation: blurIn .9s ease both; }
+.hero-num { font-size: clamp(3.8rem, 11vw, 7.4rem); font-weight:600; letter-spacing:-.055em; line-height:1;
+  text-shadow: 0 0 48px rgba(124,92,255,.55); animation: blurIn 1.1s .1s ease both; }
+.hero-sub { color: var(--muted); font-size:.9rem; margin-top:6px; animation: blurIn 1.1s .25s ease both; }
+.hero-foot { position:absolute; left:20px; right:20px; bottom:14px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.chip { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; font-size:.82rem; font-weight:600;
+  background: rgba(255,255,255,.06); border:1px solid var(--bd); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  animation: popIn .6s cubic-bezier(.2,.8,.2,1.2) both; }
+.chip.muted { color: var(--muted); font-weight:500; }
 
-/* вкладки */
+/* ---------- карточки показателей ---------- */
+.kpi-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap:14px; margin: 6px 0 14px; }
+.kpi { position:relative; overflow:hidden; padding:14px 16px; border-radius:18px; background: var(--glass); border:1px solid var(--bd);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 10px 36px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+  transition: transform .28s cubic-bezier(.2,.7,.2,1), border-color .28s, box-shadow .28s; animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.kpi:nth-child(2) { animation-delay:.07s; } .kpi:nth-child(3) { animation-delay:.14s; }
+.kpi:nth-child(4) { animation-delay:.21s; } .kpi:nth-child(5) { animation-delay:.28s; } .kpi:nth-child(6) { animation-delay:.35s; }
+.kpi:hover { transform: translateY(-4px); border-color: rgba(124,92,255,.6); box-shadow: 0 18px 44px rgba(124,92,255,.2); }
+.kpi::after { content:""; position:absolute; inset:0; pointer-events:none; transform: translateX(-130%);
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.08) 48%, transparent 60%); }
+.kpi:hover::after { animation: sweep .9s ease; }
+.kpi-l { display:flex; align-items:center; gap:8px; color: var(--muted); font-size:.86rem; }
+.kpi-l i { width:7px; height:7px; border-radius:50%; display:inline-block; }
+.kpi-i { margin-left:auto; opacity:.5; cursor:help; }
+.kpi-main { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; }
+.kpi-v { font-size:1.95rem; font-weight:650; letter-spacing:-.035em; line-height:1.05; font-variant-numeric: tabular-nums; animation: blurIn .9s ease both; }
+.kpi-s { color: var(--muted); font-size:.85rem; margin-top:5px; }
+.kpi-vis { width:112px; flex:none; }
+.payoff { height:8px; border-radius:6px; background: rgba(255,255,255,.10); overflow:hidden; margin-top:6px; }
+.payoff i { display:block; height:100%; border-radius:6px; background: linear-gradient(90deg, #7c5cff, #a78bfa); transform-origin:left; animation: growX 1.2s cubic-bezier(.2,.7,.2,1) .2s both; }
+
+/* ---------- баннеры ---------- */
+.banners { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:12px; margin: 6px 0 14px; }
+.banner { position:relative; overflow:hidden; display:flex; gap:12px; align-items:flex-start; padding:14px 16px 14px 18px; border-radius:16px;
+  background: linear-gradient(135deg, rgba(255,255,255,.07), rgba(255,255,255,.025)); border:1px solid var(--bd);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 8px 30px rgba(0,0,0,.3); animation: slideIn .7s cubic-bezier(.2,.7,.2,1) both; transition: transform .25s ease, border-color .25s ease; }
+.banner:nth-child(2) { animation-delay:.1s; } .banner:nth-child(3) { animation-delay:.2s; } .banner:nth-child(4) { animation-delay:.3s; }
+.banner:hover { transform: translateY(-2px); border-color: var(--bd2); }
+.banner::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; }
+.banner::after { content:""; position:absolute; inset:0; pointer-events:none; transform: translateX(-130%);
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.07) 50%, transparent 62%); animation: sweep 2.2s ease .6s 1 both; }
+.banner-ic { flex:none; width:34px; height:34px; border-radius:11px; display:grid; place-items:center; font-size:1rem; font-weight:700; }
+.banner-t { font-weight:600; font-size:.98rem; margin-bottom:2px; }
+.banner-x { color:#b4b8c8; font-size:.9rem; line-height:1.45; }
+
+/* ---------- блоки ---------- */
+.panel-t { display:flex; align-items:center; gap:8px; color: var(--muted); font-size:.88rem; margin-bottom:8px; }
+.panel-t i { width:7px; height:7px; border-radius:50%; display:inline-block; }
+.dial { position:relative; width:100%; max-width:260px; margin: 0 auto; }
+.dial-c { position:absolute; left:0; right:0; bottom:4%; text-align:center; }
+.dial-v { font-size:2.6rem; font-weight:650; letter-spacing:-.04em; line-height:1; animation: blurIn 1s .2s ease both; }
+.dial-l { color: var(--muted); font-size:.88rem; margin-top:2px; }
+.row2 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding: 8px 0 0; font-size:.9rem; color: var(--muted); }
+.row2 b { color: var(--text); font-weight:600; font-variant-numeric: tabular-nums; }
+.seg8 { display:grid; grid-template-columns: repeat(8, 1fr); gap:5px; margin: 7px 0 4px; }
+.seg8 i { height:9px; border-radius:5px; background: rgba(255,255,255,.09); }
+.seg8 i.on { animation: popIn .5s cubic-bezier(.2,.8,.2,1.3) both; }
+.tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap:10px; margin: 6px 0 12px; }
+.tile { padding:10px 12px; border-radius:14px; border:1px solid var(--bd); animation: popIn .55s cubic-bezier(.2,.8,.2,1.2) both; transition: transform .2s ease; }
+.tile:hover { transform: translateY(-3px) scale(1.03); }
+.tile-d { color: var(--muted); font-size:.8rem; } .tile-v { font-weight:650; font-size:1.1rem; font-variant-numeric: tabular-nums; margin-top:2px; }
+.tile.g { background: rgba(25,230,140,.09); border-color: rgba(25,230,140,.28); } .tile.g .tile-v { color: var(--up); }
+.tile.r { background: rgba(255,59,107,.09); border-color: rgba(255,59,107,.28); } .tile.r .tile-v { color: var(--down); }
+.stack { display:flex; height:30px; border-radius:10px; overflow:hidden; gap:3px; margin: 8px 0 4px; }
+.stack div { display:flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:600; color:#0a0a10; min-width:0;
+  transform-origin:left; animation: growX 1.1s cubic-bezier(.2,.7,.2,1) both; overflow:hidden; white-space:nowrap; }
+
+/* ---------- карта суток ---------- */
+.sess { position:relative; padding: 14px 18px 12px; }
+.sess-grid { display:grid; grid-template-columns: 96px 1fr; gap:8px 12px; align-items:center; position:relative; }
+.sess-name { color: var(--muted); font-size:.85rem; }
+.sess-track { position:relative; height:30px; border-radius:8px; overflow:hidden; background: rgba(255,255,255,.03); }
+.sess-heat { display:grid; grid-template-columns: repeat(24, 1fr); height:100%; }
+.sess-heat i { display:block; border-right:1px solid rgba(0,0,0,.25); transition: transform .2s ease; }
+.sess-heat i:hover { transform: scaleY(1.2); }
+.band { position:absolute; top:0; bottom:0; transform-origin:left; animation: growX 1.1s cubic-bezier(.2,.7,.2,1) both; border-radius:6px;
+  background-image: radial-gradient(rgba(255,255,255,.55) 1.1px, transparent 1.4px); background-size: 6px 6px; }
+.axis { position:relative; height:16px; font-size:.75rem; color: var(--muted); }
+.axis span { position:absolute; transform: translateX(-50%); }
+.nowline { position:absolute; top:0; bottom:0; width:2px; background: var(--acc); box-shadow: 0 0 10px var(--acc); animation: marker 1.8s ease-in-out infinite; z-index:2; }
+.nowtag { position:absolute; top:-2px; transform: translateX(-50%); padding:2px 7px; border-radius:6px; font-size:.72rem; font-weight:700; background: var(--acc); color:#fff; z-index:3; white-space:nowrap; }
+
+/* ---------- вкладки и поля ---------- */
 button[data-baseweb="tab"] { font-size:1rem; font-weight:600; color: var(--muted); transition: color .2s ease; }
-button[data-baseweb="tab"]:hover { color: #fff; }
-button[data-baseweb="tab"][aria-selected="true"] { color: #fff; }
-div[data-baseweb="tab-highlight"] { transition: all .3s cubic-bezier(.3,.7,.2,1); }
-div[data-baseweb="tab-panel"] { animation: panelIn .38s cubic-bezier(.2,.7,.2,1); }
-@keyframes panelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-/* поля ввода */
+button[data-baseweb="tab"]:hover, button[data-baseweb="tab"][aria-selected="true"] { color:#fff; }
+div[data-baseweb="tab-highlight"] { transition: all .32s cubic-bezier(.3,.7,.2,1); background: var(--acc) !important; }
+div[data-baseweb="tab-panel"] { animation: panelIn .4s cubic-bezier(.2,.7,.2,1); }
 div[data-baseweb="select"] > div, div[data-baseweb="input"] > div, div[data-testid="stNumberInputContainer"] {
-  border-radius: 10px; border-color: var(--line2); background-color: var(--panel);
+  border-radius: 12px; border-color: var(--bd2); background-color: rgba(255,255,255,.04);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-div[data-baseweb="select"] > div:hover, div[data-baseweb="input"] > div:hover { border-color: #43506a; }
-div[data-baseweb="select"] > div:focus-within, div[data-baseweb="input"] > div:focus-within {
-  border-color: var(--acc); box-shadow: 0 0 0 3px rgba(79,124,255,.18);
-}
+div[data-baseweb="select"] > div:hover, div[data-baseweb="input"] > div:hover { border-color: rgba(255,255,255,.3); }
+div[data-baseweb="select"] > div:focus-within, div[data-baseweb="input"] > div:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(124,92,255,.22); }
 div[data-baseweb="popover"] { animation: pop .16s ease-out; transform-origin: top center; }
-@keyframes pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
-
-/* плашки и сегменты */
 button[data-testid^="stBaseButton-pills"], button[data-testid^="stBaseButton-segmented_control"] {
-  border-radius: 999px; border: 1px solid var(--line2); background: var(--panel);
+  border-radius: 999px; border: 1px solid var(--bd2); background: rgba(255,255,255,.04);
   transition: transform .12s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
-button[data-testid^="stBaseButton-pills"]:hover, button[data-testid^="stBaseButton-segmented_control"]:hover {
-  border-color: var(--acc); transform: translateY(-1px);
-}
+button[data-testid^="stBaseButton-pills"]:hover, button[data-testid^="stBaseButton-segmented_control"]:hover { border-color: var(--acc); transform: translateY(-1px); }
 button[data-testid="stBaseButton-pillsActive"], button[data-testid="stBaseButton-segmented_controlActive"] {
-  background: rgba(79,124,255,.20); border-color: var(--acc); color:#fff; box-shadow: 0 0 14px rgba(79,124,255,.25);
+  background: rgba(124,92,255,.24); border-color: var(--acc); color:#fff; box-shadow: 0 0 16px rgba(124,92,255,.35);
 }
 
-/* кнопки: подъём, нажатие, волна */
+/* ---------- кнопки ---------- */
 button { transition: transform .14s cubic-bezier(.3,.7,.4,1), background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
 button:active { transform: scale(.95); }
 button[data-baseweb="tab"]:active { transform: scale(.98); }
 .stButton > button, .stDownloadButton > button {
-  background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 10px;
-  background-position: center;
+  background: rgba(255,255,255,.05); color: var(--text); border: 1px solid var(--bd2); border-radius: 12px; background-position: center;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-  border-color: var(--acc); color:#fff; transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79,124,255,.18);
-  background: rgba(79,124,255,.10) radial-gradient(circle, transparent 1%, rgba(79,124,255,.10) 1%) center/15000%;
+  border-color: var(--acc); color:#fff; transform: translateY(-1px); box-shadow: 0 8px 22px rgba(124,92,255,.25);
+  background: rgba(124,92,255,.12) radial-gradient(circle, transparent 1%, rgba(124,92,255,.12) 1%) center/15000%;
 }
 .stButton > button:active, .stDownloadButton > button:active {
-  background-color: rgba(79,124,255,.38); background-size: 100%; transform: scale(.95);
-  box-shadow: 0 0 0 4px rgba(79,124,255,.18); transition: background 0s, transform .12s;
+  background-color: rgba(124,92,255,.42); background-size: 100%; transform: scale(.95);
+  box-shadow: 0 0 0 4px rgba(124,92,255,.22); transition: background 0s, transform .12s;
 }
 .st-key-cv_swap button { transition: transform .3s cubic-bezier(.3,.7,.4,1); }
 .st-key-cv_swap button:active { transform: rotate(180deg) scale(.92); }
 .st-key-star button:active { transform: scale(.9) rotate(-8deg); }
-
-/* строки монет */
-[class*="st-key-mv_"] button, [class*="st-key-wl_"] button {
-  width: 100%; justify-content: flex-start; text-align: left; padding: .55rem .85rem; border-radius: 12px;
+[class*="st-key-mv_"] button, [class*="st-key-wl_"] button, [class*="st-key-sv_"] button {
+  width: 100%; justify-content: flex-start; text-align: left; padding: .55rem .85rem; border-radius: 14px;
 }
-[class*="st-key-mv_"] button:hover, [class*="st-key-wl_"] button:hover { transform: translateX(4px); }
-[class*="st-key-mv_"] button:active, [class*="st-key-wl_"] button:active { transform: translateX(4px) scale(.98); }
+[class*="st-key-mv_"] button:hover, [class*="st-key-wl_"] button:hover, [class*="st-key-sv_"] button:hover { transform: translateX(5px); }
+[class*="st-key-mv_"] button:active, [class*="st-key-wl_"] button:active, [class*="st-key-sv_"] button:active { transform: translateX(5px) scale(.98); }
 
-/* значки */
-.badge { display:inline-block; padding:4px 14px; border-radius:999px; font-weight:600; font-size:1rem; margin-bottom:.5rem;
-  animation: rise .35s ease-out; }
-.badge.vh { animation: rise .35s ease-out, glow 2.4s ease-in-out infinite; }
-@keyframes glow { 0%,100% { box-shadow: 0 0 0 rgba(234,57,67,0); } 50% { box-shadow: 0 0 16px rgba(234,57,67,.45); } }
-.conv-line { color: var(--muted); font-size: 1.05rem; margin-top: .5rem; }
-.conv-big { font-weight: 700; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.1; letter-spacing:-.03em;
-  font-variant-numeric: tabular-nums; animation: rise .35s ease-out; }
-.sub { color: var(--muted); max-width: 70ch; line-height: 1.5; margin-bottom: .6rem; }
+/* ---------- значки ---------- */
+.badge { display:inline-block; padding:4px 14px; border-radius:999px; font-weight:600; font-size:1rem; margin-bottom:.5rem; animation: rise .4s ease-out; }
+.badge.vh { animation: rise .4s ease-out, glow 2.4s ease-in-out infinite; }
+.conv-line { color: var(--muted); font-size:1.05rem; margin-top:.5rem; }
+.conv-big { font-weight:700; font-size: clamp(2rem, 5vw, 3.1rem); line-height:1.1; letter-spacing:-.03em; font-variant-numeric: tabular-nums; animation: blurIn .5s ease both; }
+.sub { color: var(--muted); max-width: 70ch; line-height:1.5; margin-bottom:.6rem; }
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+  .draw { stroke-dashoffset: 0; } .fade { opacity: 1; }
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -201,6 +303,11 @@ FIATS = {"USD": "Доллар США", "EUR": "Евро", "GBP": "Фунт ст�
 
 
 # ---------- вспомогательные функции ----------
+def esc(x):
+    """Экранирование для HTML внутри markdown ($ заменяем, чтобы не включилась формула)."""
+    return _html.escape(str(x), quote=True).replace("$", "&#36;")
+
+
 def label(t):
     return f"{df.loc[t, 'name']} · {df.loc[t, 'symbol_up']}"
 
@@ -258,6 +365,10 @@ def show(fig, key=None, config=None):
     st.plotly_chart(fig, theme=None, key=key, config=config or PLAIN_CONFIG)
 
 
+def md(htm):
+    st.markdown(htm, unsafe_allow_html=True)
+
+
 def seg(label_, options, key, default=None, fmt=None):
     default = options[0] if default is None else default
     if hasattr(st, "segmented_control"):
@@ -273,6 +384,231 @@ def chips(label_, options, key, default):
         v = st.pills(label_, options, selection_mode="multi", default=default, key=key)
         return list(v or [])
     return st.multiselect(label_, options, default=default, key=key)
+
+
+# ---------- HTML-компоненты (стекло, показатели, баннеры) ----------
+_uid = [0]
+
+
+def svg_spark(vals, color, h=46, area=True):
+    v = np.asarray([x for x in vals if x is not None and np.isfinite(x)], dtype=float)
+    if len(v) < 3:
+        return ""
+    if len(v) > 60:
+        v = v[np.linspace(0, len(v) - 1, 60).astype(int)]
+    w = 112
+    lo, hi = float(v.min()), float(v.max())
+    span = (hi - lo) or 1.0
+    xs = np.linspace(2, w - 2, len(v))
+    ys = h - 5 - (v - lo) / span * (h - 10)
+    line = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in zip(xs, ys))
+    _uid[0] += 1
+    gid = f"sg{_uid[0]}"
+    area_p = (f'<path d="{line} L{w - 2},{h} L2,{h} Z" fill="url(#{gid})" class="fade"/>' if area else "")
+    return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" preserveAspectRatio="none">'
+            f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="{color}" stop-opacity=".38"/>'
+            f'<stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>'
+            f'{area_p}<path d="{line}" fill="none" stroke="{color}" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" pathLength="1" '
+            f'vector-effect="non-scaling-stroke" class="draw"/></svg>')
+
+
+def svg_gauge(p, color):
+    p = float(np.clip(p, 0, 1))
+    arc = "M12 62 A48 48 0 0 1 108 62"
+    return (f'<svg viewBox="0 0 120 70" width="100%">'
+            f'<path d="{arc}" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="9" '
+            f'stroke-linecap="round" pathLength="100"/>'
+            f'<path d="{arc}" fill="none" stroke="{color}" stroke-width="9" stroke-linecap="round" '
+            f'pathLength="100" stroke-dasharray="{p * 100:.1f} 100" class="arc"/></svg>')
+
+
+def svg_dial(p, color):
+    p = float(np.clip(p, 0, 1))
+    arc = "M30 130 A90 90 0 0 1 210 130"
+    ang = np.pi * p
+    cx, cy = 120 - 90 * np.cos(ang), 130 - 90 * np.sin(ang)
+    return (f'<svg viewBox="0 0 240 140" width="100%">'
+            f'<defs><linearGradient id="dialg" x1="0" y1="0" x2="1" y2="0">'
+            f'<stop offset="0" stop-color="#19e68c"/><stop offset=".55" stop-color="#7c5cff"/>'
+            f'<stop offset="1" stop-color="#ff3b6b"/></linearGradient></defs>'
+            f'<path d="{arc}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="16" '
+            f'stroke-linecap="round" pathLength="100"/>'
+            f'<path d="{arc}" fill="none" stroke="url(#dialg)" stroke-width="16" stroke-linecap="round" '
+            f'pathLength="100" stroke-dasharray="{p * 100:.1f} 100" class="arc"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" fill="#fff" class="dotpop"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="13" fill="none" stroke="{color}" '
+            f'stroke-width="2" opacity=".6" class="dotpop"/></svg>')
+
+
+def kpi(label_, value, sub, visual="", tone="acc", info=""):
+    c = TONES.get(tone, ACCENT)
+    i = f'<span class="kpi-i" title="{esc(info)}">ⓘ</span>' if info else ""
+    vis = f'<div class="kpi-vis">{visual}</div>' if visual else ""
+    return (f'<div class="kpi"><div class="kpi-l"><i style="background:{c}"></i>{esc(label_)}{i}</div>'
+            f'<div class="kpi-main"><div><div class="kpi-v">{esc(value)}</div>'
+            f'<div class="kpi-s">{sub}</div></div>{vis}</div></div>')
+
+
+def kpi_grid(cards):
+    md('<div class="kpi-grid">' + "".join(cards) + "</div>")
+
+
+def banner(title, text, tone="acc", icon="●"):
+    c = TONES.get(tone, ACCENT)
+    return (f'<div class="banner"><div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:{c}"></div>'
+            f'<div class="banner-ic" style="background:{c}26;color:{c}">{esc(icon)}</div>'
+            f'<div><div class="banner-t">{esc(title)}</div><div class="banner-x">{text}</div></div></div>')
+
+
+def banners(items):
+    md('<div class="banners">' + "".join(items) + "</div>")
+
+
+def segbar(filled, total=8, color=ACCENT):
+    cells = "".join(
+        f'<i class="on" style="background:{color};animation-delay:{.9 + k * .08:.2f}s"></i>' if k < filled
+        else "<i></i>" for k in range(total))
+    return f'<div class="seg8">{cells}</div>'
+
+
+def day_tiles(items):
+    cells = "".join(
+        f'<div class="tile {"g" if v >= 0 else "r"}" style="animation-delay:{k * .05:.2f}s">'
+        f'<div class="tile-d">{esc(d)}</div><div class="tile-v">{v:+.1f}%</div></div>'
+        for k, (d, v) in enumerate(items))
+    md(f'<div class="tiles">{cells}</div>')
+
+
+def _norm(a):
+    a = np.asarray(a, dtype=float)
+    lo, hi = float(np.min(a)), float(np.max(a))
+    return (a - lo) / ((hi - lo) or 1.0)
+
+
+def hero_html(series, pct, regime, color, per_label):
+    W, H = 1000, 380
+    s = series.dropna()
+    if len(s) < 5:
+        return ""
+    if len(s) > 240:
+        s = s.iloc[np.linspace(0, len(s) - 1, 240).astype(int)]
+    y = s.rolling(3, min_periods=1, center=True).mean().to_numpy()
+    n = len(y)
+    X = np.linspace(0, W, n)
+
+    def pts(arr, base, amp):
+        ys = H - (base * H + _norm(arr) * amp * H)
+        return " ".join(f"{x:.1f},{v:.1f}" for x, v in zip(X, ys))
+
+    ys_ = pd.Series(y)
+    far = ys_.rolling(max(5, n // 8), min_periods=1, center=True).mean().to_numpy()[::-1]
+    mid = np.roll(ys_.rolling(max(3, n // 22), min_periods=1, center=True).mean().to_numpy(), n // 7)
+    p_far, p_mid, p_near = pts(far, .34, .24), pts(mid, .22, .32), pts(y, .10, .50)
+    rs = np.random.RandomState(7)
+    dust = "".join(
+        f'<i class="dust" style="left:{rs.uniform(4, 96):.0f}%;top:{rs.uniform(45, 92):.0f}%;'
+        f'animation-duration:{rs.uniform(7, 13):.0f}s;animation-delay:-{rs.uniform(0, 9):.0f}s"></i>'
+        for _ in range(16))
+    mx, mn, av = float(s.max()), float(s.min()), float(s.mean())
+    return (
+        '<div class="hero">'
+        '<div class="hero-orb" style="width:320px;height:320px;left:8%;top:-10%;background:#7c5cff"></div>'
+        '<div class="hero-orb" style="width:260px;height:260px;right:6%;top:6%;background:#ff3b6b;animation-delay:-6s"></div>'
+        f'<svg class="ridge" viewBox="0 0 {W} {H}" preserveAspectRatio="none">'
+        '<defs>'
+        '<linearGradient id="hg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".13"/>'
+        '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>'
+        '<linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9c4ff" stop-opacity=".20"/>'
+        '<stop offset="1" stop-color="#050507" stop-opacity=".1"/></linearGradient>'
+        '<linearGradient id="hg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c5cff" stop-opacity=".55"/>'
+        '<stop offset=".6" stop-color="#2a1f66" stop-opacity=".35"/><stop offset="1" stop-color="#050507" stop-opacity=".6"/></linearGradient>'
+        '</defs>'
+        f'<polygon class="far" points="0,{H} {p_far} {W},{H}" fill="url(#hg1)"/>'
+        f'<polygon class="mid" points="0,{H} {p_mid} {W},{H}" fill="url(#hg2)"/>'
+        f'<polygon class="near" points="0,{H} {p_near} {W},{H}" fill="url(#hg3)"/>'
+        f'<polyline class="glowline draw" points="{p_near}" fill="none" stroke="#a78bfa" stroke-width="2.4" '
+        'stroke-linejoin="round" stroke-linecap="round" pathLength="1" vector-effect="non-scaling-stroke"/>'
+        '</svg>'
+        f'{dust}'
+        '<div class="hero-center">'
+        '<div class="hero-lab">Индекс волатильности рынка</div>'
+        f'<div class="hero-num">{pct * 100:.0f}</div>'
+        f'<div class="hero-sub">из 100 · <span style="color:{color};font-weight:600">{esc(regime)}</span></div>'
+        '</div>'
+        '<div class="hero-foot">'
+        f'<span class="chip muted">период: {esc(per_label)}</span>'
+        f'<span style="display:flex;gap:8px;flex-wrap:wrap">'
+        f'<span class="chip">пик {mx:.0f}%</span><span class="chip">минимум {mn:.0f}%</span>'
+        f'<span class="chip">средняя {av:.0f}%</span></span>'
+        '</div></div>')
+
+
+SESSIONS = [("Азия", 0, 9, "#7c5cff"), ("Европа", 7, 16, "#a78bfa"), ("США", 13, 22, "#22d3ee")]
+
+
+def hourly_profile(ticker):
+    d = fetch(ticker, "1mo", "1h")
+    if d is None or len(d) < 100:
+        return None
+    idx = pd.DatetimeIndex(d["Date"])
+    if idx.tz is not None:
+        idx = idx.tz_convert("UTC")
+    r = np.log(d["Close"] / d["Close"].shift(1)).abs().to_numpy()
+    act = pd.Series(r).groupby(np.asarray(idx.hour)).mean().reindex(range(24))
+    if act.isna().all() or act.mean() == 0:
+        return None
+    act = act.fillna(act.mean())
+    return (act / act.mean()).to_numpy()
+
+
+def session_html(rel):
+    now = datetime.now(timezone.utc)
+    frac = (now.hour + now.minute / 60) / 24
+    heat = ""
+    if rel is not None:
+        cells = []
+        for h, v in enumerate(rel):
+            a = float(np.clip((v - 0.35) / 1.5, 0.10, 1.0))
+            rgb = "255,59,107" if v >= 1.3 else "124,92,255"
+            cells.append(f'<i style="background:rgba({rgb},{a:.2f})" title="{h:02d}:00 UTC · {v:.2f}× от среднего"></i>')
+        heat = f'<div class="sess-name">Активность</div><div class="sess-track"><div class="sess-heat">{"".join(cells)}</div></div>'
+    rows = ""
+    for k, (name, s0, e0, col) in enumerate(SESSIONS):
+        rows += (f'<div class="sess-name">{name}</div><div class="sess-track"><div class="band" '
+                 f'style="left:{s0 / 24 * 100:.2f}%;width:{(e0 - s0) / 24 * 100:.2f}%;background-color:{col}33;'
+                 f'animation-delay:{.15 * k:.2f}s"></div></div>')
+    ov = ""
+    for i in range(len(SESSIONS)):
+        for j in range(i + 1, len(SESSIONS)):
+            a, b = max(SESSIONS[i][1], SESSIONS[j][1]), min(SESSIONS[i][2], SESSIONS[j][2])
+            if b > a:
+                ov += (f'<div class="band" style="left:{a / 24 * 100:.2f}%;width:{(b - a) / 24 * 100:.2f}%;'
+                       f'background-color:rgba(124,92,255,.55);animation-delay:.6s"></div>')
+    rows += f'<div class="sess-name">Пересечения</div><div class="sess-track">{ov}</div>'
+    axis = "".join(f'<span style="left:{h / 24 * 100:.2f}%">{h:02d}</span>' for h in range(0, 24, 3))
+    left = f"calc(96px + 12px + (100% - 108px) * {frac:.4f})"
+    return (f'<div class="panel sess"><div class="panel-t"><i style="background:{ACCENT}"></i>Карта суток (UTC)</div>'
+            f'<div class="sess-grid">{heat}{rows}<div></div><div class="axis">{axis}</div>'
+            f'<div class="nowline" style="left:{left};top:0;bottom:22px"></div>'
+            f'<div class="nowtag" style="left:{left}">сейчас {now.hour:02d}:{now.minute:02d}</div></div></div>')
+
+
+def session_block(ticker, name):
+    rel = hourly_profile(ticker)
+    md(session_html(rel))
+    now_h = datetime.now(timezone.utc).hour
+    active = [n for n, s, e, _ in SESSIONS if s <= now_h < e]
+    txt = "Сейчас идёт: " + (", ".join(active) if active else "затишье между сессиями") + ". "
+    if rel is not None:
+        hi, lo = int(np.argmax(rel)), int(np.argmin(rel))
+        txt += (f"{name}: самый активный час {hi:02d}:00 UTC ({(rel[hi] - 1) * 100:+.0f}% к среднему), "
+                f"самый тихий {lo:02d}:00 UTC ({(rel[lo] - 1) * 100:+.0f}%).")
+    else:
+        txt += "Часовые данные недоступны, поэтому показаны только условные границы сессий."
+    st.caption(txt + " Рынок криптовалют работает круглосуточно: сессии условные, по часам основной "
+                     "торговой активности бирж региона.")
 
 
 # ---------- данные ----------
@@ -374,6 +710,21 @@ def saved_pivot():
 
 
 @st.cache_data
+def market_index():
+    piv = saved_pivot()
+    return (piv / piv.bfill().iloc[0]).mean(axis=1)
+
+
+@st.cache_data
+def market_days(n=8):
+    r = saved_pivot().pct_change().mean(axis=1).dropna().tail(n)
+    return [(f"{d.day} {MONTHS[d.month - 1]}", float(v) * 100) for d, v in r.items()]
+
+
+MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+
+
+@st.cache_data
 def spark_data():
     piv = saved_pivot().tail(30)
     out = {}
@@ -384,6 +735,18 @@ def spark_data():
             out[t] = ((s - lo) / (hi - lo + 1e-12)).round(4).tolist()
     ch7 = (piv.iloc[-1] / piv.iloc[-8] - 1) if len(piv) > 8 else pd.Series(dtype=float)
     return out, ch7
+
+
+@st.cache_data
+def vol_spark():
+    h = hist.tail(60)
+    out = {}
+    for t in h.columns:
+        s = h[t].dropna()
+        if len(s) > 5:
+            lo, hi = float(s.min()), float(s.max())
+            out[t] = ((s - lo) / (hi - lo + 1e-12)).round(3).tolist()
+    return out
 
 
 # ---------- избранное, выбор монеты, ссылки ----------
@@ -499,7 +862,7 @@ def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None)
     else:
         fig.add_trace(go.Scatter(x=x, y=c, mode="lines", name="Цена",
                                  line=dict(color=ACCENT, width=2), fill="tozeroy",
-                                 fillcolor="rgba(79,124,255,0.14)"), row=1, col=1)
+                                 fillcolor="rgba(124,92,255,0.16)"), row=1, col=1)
         if not log_y:
             lo, hi = float(c.min()), float(c.max())
             pad = (hi - lo) * 0.08 or hi * 0.02
@@ -510,9 +873,9 @@ def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None)
                                  line=dict(color=color, width=width)), row=1, col=1)
 
     if "SMA 20" in inds:
-        line(c.rolling(20).mean(), "SMA 20", "#7aa2ff")
+        line(c.rolling(20).mean(), "SMA 20", "#b9a8ff")
     if "SMA 50" in inds:
-        line(c.rolling(50).mean(), "SMA 50", VIOLET)
+        line(c.rolling(50).mean(), "SMA 50", CYAN)
     if "EMA 20" in inds:
         line(c.ewm(span=20, adjust=False).mean(), "EMA 20", WARN)
     if "Боллинджер" in inds:
@@ -526,7 +889,7 @@ def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None)
         hi, lo = float(d["High"].max()), float(d["Low"].min())
         for lvl in (0, 0.236, 0.382, 0.5, 0.618, 0.786, 1):
             fig.add_hline(y=hi - (hi - lo) * lvl,
-                          line=dict(color="rgba(245,165,36,0.45)", width=1, dash="dot"),
+                          line=dict(color="rgba(255,176,32,0.45)", width=1, dash="dot"),
                           annotation_text=f"{lvl:.1%}", annotation_position="right",
                           annotation_font=dict(size=10, color=WARN), row=1, col=1)
 
@@ -552,7 +915,7 @@ def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None)
             fig.add_trace(go.Bar(x=x, y=hh, marker_color=np.where(hh >= 0, UP, DOWN).tolist(),
                                  opacity=0.5, name="MACD гистограмма"), row=i, col=1)
             fig.add_trace(go.Scatter(x=x, y=macd, mode="lines", name="MACD",
-                                     line=dict(color="#7aa2ff", width=1.4)), row=i, col=1)
+                                     line=dict(color="#b9a8ff", width=1.4)), row=i, col=1)
             fig.add_trace(go.Scatter(x=x, y=sig, mode="lines", name="Сигнал",
                                      line=dict(color=WARN, width=1.4)), row=i, col=1)
         elif name == "ATR":
@@ -563,12 +926,12 @@ def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None)
             cc, _, _ = vol_estimators(d, 30, ppy)
             fig.add_trace(go.Scatter(x=x, y=cc * 100, mode="lines",
                                      name="Волатильность, % (30 свечей)",
-                                     line=dict(color="#7aa2ff", width=1.5)), row=i, col=1)
+                                     line=dict(color="#b9a8ff", width=1.5)), row=i, col=1)
         else:
             _, park, _ = vol_estimators(d, 30, ppy)
             fig.add_trace(go.Scatter(x=x, y=park * 100, mode="lines",
                                      name="Парк. волатильность, %",
-                                     line=dict(color=VIOLET, width=1.5)), row=i, col=1)
+                                     line=dict(color=CYAN, width=1.5)), row=i, col=1)
 
     style(fig, height)
     fig.update_layout(hovermode="x unified", dragmode="pan",
@@ -672,17 +1035,17 @@ def tool_cone(lr):
     fig.add_trace(go.Scatter(x=lab, y=cone["mx"], mode="lines", line=dict(width=0),
                              showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=lab, y=cone["mn"], mode="lines", line=dict(width=0),
-                             fill="tonexty", fillcolor="rgba(125,135,153,0.12)",
+                             fill="tonexty", fillcolor="rgba(255,255,255,0.08)",
                              name="Мин–макс"))
     fig.add_trace(go.Scatter(x=lab, y=cone["q75"], mode="lines", line=dict(width=0),
                              showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=lab, y=cone["q25"], mode="lines", line=dict(width=0),
-                             fill="tonexty", fillcolor="rgba(125,135,153,0.26)",
+                             fill="tonexty", fillcolor="rgba(255,255,255,0.18)",
                              name="25–75% дней"))
     fig.add_trace(go.Scatter(x=lab, y=cone["med"], mode="lines",
                              line=dict(color=MUTED, dash="dash", width=1.5), name="Медиана"))
     fig.add_trace(go.Scatter(x=lab, y=cone["now"], mode="lines+markers",
-                             line=dict(color=ACCENT, width=2.5),
+                             line=dict(color=ACCENT, width=2.5, shape="spline"),
                              marker=dict(size=8), name="Сейчас"))
     style(fig, 380)
     fig.update_layout(yaxis_title="Годовая волатильность, %", xaxis_title="Окно расчёта",
@@ -706,7 +1069,7 @@ def tool_dist(lr):
     pdf = np.exp(-0.5 * ((xs - mu) / sd) ** 2) / (sd * np.sqrt(2 * np.pi))
     fig = go.Figure()
     fig.add_trace(go.Histogram(x=r, nbinsx=60, histnorm="probability density",
-                               marker_color=ACCENT, opacity=0.65, name="Факт"))
+                               marker_color=ACCENT, opacity=0.7, name="Факт"))
     fig.add_trace(go.Scatter(x=xs, y=pdf, mode="lines", line=dict(color=WARN, width=2),
                              name="Нормальное распределение"))
     fig.add_vline(x=q05, line_dash="dot", line_color=DOWN,
@@ -735,7 +1098,7 @@ def tool_drawdown(d):
     dd = c / c.cummax() - 1
     fig = go.Figure(go.Scatter(x=d["Date"], y=dd * 100, mode="lines", fill="tozeroy",
                                line=dict(color=DOWN, width=1.5),
-                               fillcolor="rgba(234,57,67,0.20)",
+                               fillcolor="rgba(255,59,107,0.20)",
                                hovertemplate="%{x|%d.%m.%Y}<br>%{y:.1f}%<extra></extra>"))
     style(fig, 330)
     fig.update_layout(yaxis_title="Просадка от максимума, %")
@@ -794,7 +1157,7 @@ def tool_estimators(d):
     w = 30 if len(d) > 90 else 14
     cc, park, gk = vol_estimators(d, w, 365)
     fig = go.Figure()
-    for s, name, col in ((cc, "По закрытиям", ACCENT), (park, "Паркинсон", VIOLET),
+    for s, name, col in ((cc, "По закрытиям", ACCENT), (park, "Паркинсон", CYAN),
                          (gk, "Гарман–Класс", WARN)):
         fig.add_trace(go.Scatter(x=d["Date"], y=s * 100, mode="lines", name=name,
                                  line=dict(color=col, width=1.6)))
@@ -856,7 +1219,7 @@ def tool_loss(c, lr):
 def tool_range(coin, lr, sigma_full):
     cdf, _ = get_close([coin])
     s_last = cdf[coin].dropna() if coin in cdf.columns else pd.Series(dtype=float)
-    price = float(s_last.iloc[-1]) if len(s_last) else float(np.exp(0))
+    price = float(s_last.iloc[-1]) if len(s_last) else 1.0
     c1, c2 = st.columns(2)
     with c1:
         basis = seg("Волатильность для расчёта", ["За весь период", "Последние 30 дней"],
@@ -871,11 +1234,11 @@ def tool_range(coin, lr, sigma_full):
     fig.add_trace(go.Scatter(x=t, y=u2, mode="lines", line=dict(width=0),
                              showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=t, y=l2, mode="lines", line=dict(width=0), fill="tonexty",
-                             fillcolor="rgba(79,124,255,0.12)", name="95% диапазон"))
+                             fillcolor="rgba(124,92,255,0.12)", name="95% диапазон"))
     fig.add_trace(go.Scatter(x=t, y=u1, mode="lines", line=dict(width=0),
                              showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=t, y=l1, mode="lines", line=dict(width=0), fill="tonexty",
-                             fillcolor="rgba(79,124,255,0.26)", name="68% диапазон"))
+                             fillcolor="rgba(124,92,255,0.28)", name="68% диапазон"))
     fig.add_trace(go.Scatter(x=t, y=[price] * len(t), mode="lines",
                              line=dict(color=TEXT, dash="dash", width=1.4), name="Сейчас"))
     style(fig, 360)
@@ -1069,7 +1432,6 @@ def portfolio_tab():
     pnl = float((agg.loc[has_cost, "value"] - agg.loc[has_cost, "cost"]).sum()) if has_cost.any() else None
     pnl_pct = (pnl / float(agg.loc[has_cost, "cost"].sum())) if has_cost.any() and agg.loc[has_cost, "cost"].sum() > 0 else None
 
-    # риск по сохранённой истории
     piv = saved_pivot()
     cols = [t for t in agg["t"] if t in piv.columns]
     sig_p, div_ratio, rc_share, vols, betas = None, None, None, None, None
@@ -1088,17 +1450,24 @@ def portfolio_tab():
                 al = lrs.join(br.rename("btc"), how="inner")
                 betas = np.array([al[t].cov(al["btc"]) / al["btc"].var() for t in cols])
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Стоимость портфеля", f"${fmt_money(total)}",
-              delta=f"{fmt_money(day_pnl)} $ за день" if abs(day_pnl) >= 0.5 else None)
-    m2.metric("Прибыль / убыток", "н/д" if pnl is None else f"${fmt_money(pnl)}",
-              delta=None if pnl_pct is None else f"{pnl_pct:+.1%}",
-              help="Считается только по позициям, где указана цена покупки.")
-    m3.metric("Волатильность портфеля", "н/д" if sig_p is None else f"{sig_p:.0%}",
-              help="Годовая, по ковариациям доходностей сохранённого периода.")
-    m4.metric("Эффект диверсификации", "н/д" if div_ratio is None else f"{div_ratio:.2f}×",
-              help="Сумма взвешенных волатильностей монет, делённая на волатильность портфеля. "
-                   "Чем больше, тем сильнее риск «гасится» разнообразием.")
+    pnl_col = UP if (pnl or 0) >= 0 else DOWN
+    day_cls = "up" if day_pnl >= 0 else "down"
+    kpi_grid([
+        kpi("Стоимость портфеля", f"${fmt_money(total)}",
+            f'<span class="{day_cls}">{"+" if day_pnl >= 0 else "−"}&#36;{fmt_money(abs(day_pnl))} за день</span>',
+            tone="acc"),
+        kpi("Прибыль / убыток", "н/д" if pnl is None else f"${fmt_money(pnl)}",
+            "не указана цена покупки" if pnl_pct is None else
+            f'<span class="{"up" if pnl_pct >= 0 else "down"}">{pnl_pct:+.1%}</span>',
+            tone="up" if pnl_col == UP else "down",
+            info="Считается только по позициям, где указана цена покупки."),
+        kpi("Волатильность портфеля", "н/д" if sig_p is None else f"{sig_p:.0%}",
+            "годовая, по ковариациям доходностей",
+            svg_gauge(min((sig_p or 0) / 1.5, 1), WARN) if sig_p is not None else "", tone="warn"),
+        kpi("Эффект диверсификации", "н/д" if div_ratio is None else f"{div_ratio:.2f}×",
+            "чем больше, тем сильнее риск «гасится»", tone="cyan",
+            info="Сумма взвешенных волатильностей монет, делённая на волатильность портфеля."),
+    ])
     st.caption("Цены живые (Yahoo Finance)." if live else
                f"Живые цены недоступны, использованы сохранённые на {M['built']}.")
 
@@ -1108,7 +1477,7 @@ def portfolio_tab():
     with g1:
         fig_a = go.Figure(go.Pie(labels=syms, values=agg["value"], hole=0.62, sort=False,
                                  marker=dict(colors=[colors[t] for t in agg["t"]],
-                                             line=dict(color="#10131a", width=2)),
+                                             line=dict(color="#050507", width=2)),
                                  textinfo="label+percent"))
         style(fig_a, 340, "Доля капитала")
         fig_a.update_layout(showlegend=False)
@@ -1128,8 +1497,10 @@ def portfolio_tab():
     if rc_share is not None:
         order = {t: i for i, t in enumerate(cols)}
         top = agg.assign(rs=[rc_share[order[t]] for t in agg["t"]]).sort_values("rs", ascending=False).iloc[0]
-        st.write(f"**{df.loc[top['t'], 'symbol_up']}** занимает {top['w']:.0%} капитала, "
-                 f"но даёт {top['rs']:.0%} риска портфеля.")
+        banners([banner("Вклад в риск не равен доле капитала",
+                        f"<b>{esc(df.loc[top['t'], 'symbol_up'])}</b> занимает {top['w']:.0%} капитала, "
+                        f"но даёт {top['rs']:.0%} риска портфеля.",
+                        "warn" if top["rs"] > top["w"] else "up", "⚖")])
 
     table = pd.DataFrame({
         "Монета": syms,
@@ -1191,20 +1562,18 @@ def tape():
             flash = " flash-down"
         prev[t] = price
         cls = "up" if chg >= 0 else "down"
-        items.append(f'<span class="tape-item{flash}"><span class="tape-sym">{df.loc[t, "symbol_up"]}</span>'
-                     f'<span class="tape-price">${fmt_price(price)}</span>'
+        items.append(f'<span class="tape-item{flash}"><span class="tape-sym">{esc(df.loc[t, "symbol_up"])}</span>'
+                     f'<span class="tape-price">&#36;{fmt_price(price)}</span>'
                      f'<span class="{cls}">{chg:+.2%}</span></span>')
     if items:
         half = f'<span class="tape-half">{"".join(items)}</span>'
         delay = -(time.time() % 70)
-        st.markdown(f'<div class="tape"><div class="tape-track" style="animation-delay:{delay:.1f}s">'
-                    f'{half}{half}</div></div>', unsafe_allow_html=True)
+        md(f'<div class="tape"><div class="tape-track" style="animation-delay:{delay:.1f}s">{half}{half}</div></div>')
     now = datetime.now(timezone.utc).strftime("%H:%M:%S")
     dot = "" if live else " off"
     txt = (f"Живые курсы Yahoo Finance, обновление раз в минуту · {now} UTC" if live
            else f"Живые курсы недоступны, показаны данные на {M['built']}")
-    st.markdown(f'<div class="status"><span class="live-dot{dot}"></span>{txt}</div>',
-                unsafe_allow_html=True)
+    md(f'<div class="status"><span class="live-dot{dot}"></span>{txt}</div>')
 
 
 @st.fragment(run_every="60s")
@@ -1219,30 +1588,33 @@ def live_panel(coin, expected_vol):
         return
 
     last_row = daily.iloc[-1]
-    last, prev = last_row["Close"], daily["Close"].iloc[-2]
+    last, prev = float(last_row["Close"]), float(daily["Close"].iloc[-2])
     chg = last / prev - 1
     vol30 = None
     if len(daily) > 30:
         r = np.log(daily["Close"] / daily["Close"].shift(1)).dropna()
-        vol30 = r.tail(30).std() * np.sqrt(365)
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Цена", "$" + fmt_price(last), delta=f"{chg:+.2%} за день")
+        vol30 = float(r.tail(30).std() * np.sqrt(365))
+    rng_ = float((last_row["High"] - last_row["Low"]) / last_row["Close"])
+    rng_series = ((daily["High"] - daily["Low"]) / daily["Close"]).tail(30)
+    col = UP if chg >= 0 else DOWN
+    cards = [kpi("Цена", f"${fmt_price(last)}",
+                 f'<span class="{"up" if chg >= 0 else "down"}">{chg:+.2%} за день</span>',
+                 svg_spark(daily["Close"].tail(30), col), "up" if chg >= 0 else "down")]
     if vol30 is not None:
-        c2.metric("Волатильность за 30 дней", f"{vol30:.0%}",
-                  delta=f"{(vol30 - expected_vol) * 100:+.0f} п.п. к норме",
-                  delta_color="inverse")
-    else:
-        c2.metric("Волатильность за 30 дней", "н/д")
-    c3.metric("Размах последней свечи",
-              f"{(last_row['High'] - last_row['Low']) / last_row['Close']:.1%}")
+        d_pp = (vol30 - expected_vol) * 100
+        cards.append(kpi("Волатильность, 30 дн.", f"{vol30:.0%}",
+                         f'<span class="{"down" if d_pp > 0 else "up"}">{d_pp:+.0f} п.п. к норме</span>',
+                         svg_gauge(min(vol30 / max(expected_vol * 2, 0.01), 1), WARN), "warn",
+                         info="Норма: ожидаемая волатильность для размера и возраста монеты."))
+    cards.append(kpi("Размах последней свечи", f"{rng_:.1%}", "от минимума до максимума",
+                     svg_spark(rng_series, CYAN), "cyan"))
+    kpi_grid(cards)
 
     now = datetime.now(timezone.utc).strftime("%H:%M:%S")
     dot = "" if is_live else " off"
     txt = (f"Живые данные Yahoo Finance · {now} UTC, возможна задержка" if is_live
            else f"Живые данные недоступны, показаны сохранённые на {M['built']}")
-    st.markdown(f'<div class="status"><span class="live-dot{dot}"></span>{txt}</div>',
-                unsafe_allow_html=True)
+    md(f'<div class="status"><span class="live-dot{dot}"></span>{txt}</div>')
     fig = build_chart(daily.tail(90), "Свечи", ["SMA 20", "Объём"], height=440)
     fig.update_layout(dragmode="zoom")
     show(fig, key="live_chart")
@@ -1289,9 +1661,8 @@ def converter():
         return
 
     result = amount * u_from / u_to
-    st.markdown(f'<div class="conv-line">{fmt_amount(amount)} {code(frm)} =</div>'
-                f'<div class="conv-big">{fmt_amount(result)} {code(to)}</div>',
-                unsafe_allow_html=True)
+    md(f'<div class="conv-line">{esc(fmt_amount(amount))} {esc(code(frm))} =</div>'
+       f'<div class="conv-big">{esc(fmt_amount(result))} {esc(code(to))}</div>')
     st.caption(f"1 {code(frm)} = {fmt_amount(u_from / u_to)} {code(to)} · "
                f"1 {code(to)} = {fmt_amount(u_to / u_from)} {code(frm)}")
 
@@ -1328,7 +1699,7 @@ def vol_index():
     if pct < 0.25:
         name, col = "Спокойно", UP
     elif pct < 0.6:
-        name, col = "Нормально", "#e8c15a"
+        name, col = "Нормально", "#ffd166"
     elif pct < 0.85:
         name, col = "Повышенная", WARN
     else:
@@ -1343,53 +1714,39 @@ def coin_rows(items, prefix):
                   key=f"{prefix}_{t}", on_click=set_coin, args=(t,), **BTN_KW)
 
 
-def handle_table_selection(event, order):
+def vol_rows(items, prefix):
+    for t, v, dev in items:
+        colr = "red" if dev > 0 else "green"
+        st.button(f"**{df.loc[t, 'symbol_up']}**  {df.loc[t, 'name']} · {v:.0f}% · :{colr}[{dev:+.0f} п.п. к норме]",
+                  key=f"{prefix}_{t}", on_click=set_coin, args=(t,), **BTN_KW)
+
+
+def handle_table_selection(event, order, sig_key="_scr_sig"):
     try:
         rows = list(event.selection.rows)
     except Exception:
         return
     sig = (tuple(rows), tuple(order))
-    if rows and st.session_state.get("_scr_sig") != sig:
-        st.session_state["_scr_sig"] = sig
+    if rows and st.session_state.get(sig_key) != sig:
+        st.session_state[sig_key] = sig
         if rows[0] < len(order):
             st.session_state["coin_request"] = order[rows[0]]
             st.toast(f"Открыта монета: {df.loc[order[rows[0]], 'name']}", icon="📈")
             st.rerun()
     elif not rows:
-        st.session_state["_scr_sig"] = None
+        st.session_state[sig_key] = None
 
 
 def render_overview():
-    med, now, pct, vname, vcol = vol_index()
-    left, right = st.columns([1, 2], gap="medium")
-    with left:
-        g = go.Figure(go.Indicator(
-            mode="gauge+number", value=pct * 100,
-            number={"font": {"size": 40}, "valueformat": ".0f"},
-            title={"text": "Индекс волатильности рынка"},
-            gauge={"axis": {"range": [0, 100], "tickwidth": 0},
-                   "bar": {"color": vcol, "thickness": 0.28},
-                   "bgcolor": "rgba(0,0,0,0)", "borderwidth": 0,
-                   "steps": [{"range": [0, 25], "color": "rgba(22,199,132,.16)"},
-                             {"range": [25, 60], "color": "rgba(232,193,90,.16)"},
-                             {"range": [60, 85], "color": "rgba(245,165,36,.16)"},
-                             {"range": [85, 100], "color": "rgba(234,57,67,.16)"}]}))
-        style(g, 250)
-        g.update_layout(margin=dict(l=20, r=20, t=50, b=0))
-        show(g, key="vol_index")
-        st.markdown(f'<span class="badge" style="background:{vcol}22;color:{vcol};border:1px solid {vcol}">'
-                    f'{vname}</span>', unsafe_allow_html=True)
-        st.caption(f"Где текущая медианная волатильность монет ({now * 100:.0f}%) стоит "
-                   f"относительно всей истории выборки. Данные до {M['period_end']}.")
-    with right:
-        fig = go.Figure(go.Scatter(x=med.index, y=med.values, mode="lines",
-                                   line=dict(color=ACCENT, width=2), fill="tozeroy",
-                                   fillcolor="rgba(79,124,255,0.12)",
-                                   hovertemplate="%{x|%d.%m.%Y}<br>%{y:.0f}%<extra></extra>"))
-        fig.add_hline(y=float(med.median()), line_dash="dot", line_color=MUTED,
-                      annotation_text="медиана за период", annotation_font_color=MUTED)
-        style(fig, 330, "Медианная волатильность монет выборки, % годовых (окно 30 дней)")
-        show(fig, key="vol_trend")
+    full, now, pct, vname, vcol = vol_index()
+    p1, p2 = st.columns([1, 2])
+    with p1:
+        per = seg("Период на графике", ["3 мес.", "6 мес.", "1 год", "Всё"], "hero_per", default="Всё")
+    days = {"3 мес.": 92, "6 мес.": 183, "1 год": 365, "Всё": None}[per]
+    series = full if days is None else full[full.index >= full.index.max() - pd.Timedelta(days=days)]
+    if len(series) < 5:
+        series = full
+    md(hero_html(series, pct, vname, vcol, per))
 
     c, live = get_all_close()
     c = c.ffill()
@@ -1397,14 +1754,84 @@ def render_overview():
     chg = (last / prevp - 1).dropna()
     chg = chg[chg.index.isin(df.index)]
     up_n = int((chg > 0).sum())
+    mkt = float(chg.median()) if len(chg) else 0.0
+    idx = market_index()
+    dd = idx / idx.cummax() - 1
+    cur30 = (hist.iloc[-1]).reindex(df.index)
+    over = int((cur30 > df["volatility"]).sum())
+    calm = int((cur30 <= df["volatility"]).sum())
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Монет в выборке", len(df))
-    k2.metric("Растут за день", f"{up_n} из {len(chg)}")
-    k3.metric("Медианная волатильность", f"{df['volatility'].median():.0%}")
-    k4.metric("Капитализация ×10", f"{M['b_cap'] * 100:+.1f} п.п.",
-              help="Среднее изменение годовой волатильности при росте капитализации "
-                   "в 10 раз и том же возрасте (по модели).")
+    kpi_grid([
+        kpi("Индекс волатильности", f"{pct * 100:.0f}", f"{esc(vname)} · выше, чем в {pct:.0%} дней",
+            svg_gauge(pct, vcol), "acc", info="Процентиль текущей медианной 30-дневной волатильности монет в истории выборки."),
+        kpi("Рынок за день", f"{mkt:+.2%}", f"растут {up_n} из {len(chg)} монет",
+            svg_gauge(up_n / max(len(chg), 1), UP if mkt >= 0 else DOWN), "up" if mkt >= 0 else "down",
+            info="Медианное изменение цены за день по монетам выборки."),
+        kpi("Медианная волатильность", f"{df['volatility'].median():.0%}", "за весь период выборки",
+            svg_spark(full.tail(120), ACCENT), "acc"),
+        kpi("Капитализация ×10", f"{M['b_cap'] * 100:+.1f} п.п.", f"R² {M['r2']:.0%} · {M['n']} монет",
+            f'<div class="payoff" style="margin-top:14px"><i style="width:{M["r2"] * 100:.0f}%"></i></div>',
+            "cyan", info="Среднее изменение годовой волатильности при росте капитализации в 10 раз и том же возрасте."),
+        kpi("Рынок под максимумом", f"{dd.iloc[-1]:.1%}", f"глубже всего {dd.min():.0%}",
+            svg_spark(dd.tail(120), DOWN), "down",
+            info="Равновзвешенный индекс монет по сохранённым данным."),
+    ])
+
+    top_dev = (df["vs_norm"] * 100).nlargest(1)
+    low_dev = (df["vs_norm"] * 100).nsmallest(1)
+    items = [banner("Состояние рынка: " + vname.lower(),
+                    f"Медианная 30-дневная волатильность сейчас <b>{now * 100:.0f}%</b> и выше, чем в "
+                    f"<b>{pct:.0%}</b> дней выборки. Волатильнее своей нормы сейчас {over} монет из {len(df)}.",
+                    "warn" if pct >= 0.6 else "up", "⚡"),
+             banner("День на рынке",
+                    f"Растут <b>{up_n}</b> из {len(chg)} монет, медианное изменение <b>{mkt:+.2%}</b>."
+                    + ("" if live else " Показаны сохранённые данные."),
+                    "up" if mkt >= 0 else "down", "↗" if mkt >= 0 else "↘")]
+    if len(top_dev) and len(low_dev):
+        t_hi, t_lo = top_dev.index[0], low_dev.index[0]
+        items.append(banner("Что выбивается из модели",
+                            f"Рискованнее всего для своего размера <b>{esc(df.loc[t_hi, 'symbol_up'])}</b> "
+                            f"({top_dev.iloc[0]:+.0f} п.п.), спокойнее всего <b>{esc(df.loc[t_lo, 'symbol_up'])}</b> "
+                            f"({low_dev.iloc[0]:+.0f} п.п.).", "acc", "◎"))
+    banners(items)
+
+    left, right = st.columns([2, 1], gap="medium")
+    with left:
+        win = seg("Окно графика рынка", ["30 дн.", "90 дн.", "Всё"], "idx_per", default="Всё")
+        sub = idx if win == "Всё" else idx.tail(30 if win == "30 дн." else 90)
+        v = sub * 100
+        rm = v.cummax()
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=v.index, y=v, mode="lines", line=dict(width=0, shape="spline"),
+                                 fill="tozeroy", fillcolor="rgba(124,92,255,0.10)", showlegend=False,
+                                 hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=rm.index, y=rm, mode="lines", line=dict(width=0), showlegend=False,
+                                 hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=v.index, y=v, mode="lines", line=dict(color="#9b83ff", width=2.6, shape="spline"),
+                                 fill="tonexty", fillcolor="rgba(255,59,107,0.22)", name="Индекс рынка",
+                                 hovertemplate="%{x|%d.%m.%Y}<br>%{y:.1f}<extra></extra>"))
+        style(fig, 330, "Рынок и его максимумы (равновзвешенный индекс монет, старт = 100)")
+        fig.update_yaxes(range=[float(v.min()) * 0.96, float(rm.max()) * 1.03])
+        show(fig, key="idx_chart")
+        st.caption("Красная заливка показывает, насколько рынок ниже своего прежнего максимума. "
+                   f"Сохранённые данные на {M['built']}.")
+    with right:
+        filled = int(round(pct * 8))
+        worst = cur30.dropna().nlargest(1)
+        wtxt = (f"{esc(df.loc[worst.index[0], 'symbol_up'])} · {worst.iloc[0] * 100:.0f}%" if len(worst) else "н/д")
+        md('<div class="panel"><div class="panel-t"><i style="background:' + ACCENT + '"></i>Состояние рынка</div>'
+           f'<div class="dial">{svg_dial(pct, vcol)}<div class="dial-c"><div class="dial-v">{pct * 100:.0f}</div>'
+           f'<div class="dial-l">{esc(vname)}</div></div></div>'
+           f'<div class="row2"><span>Накал волатильности</span><b>{filled} из 8</b></div>{segbar(filled, 8, vcol)}'
+           f'<div class="row2"><span>Волатильнее своей нормы</span><b>{over}</b></div>'
+           f'<div class="row2"><span>Спокойнее своей нормы</span><b>{calm}</b></div>'
+           f'<div class="row2"><span>Самая неспокойная сейчас</span><b>{wtxt}</b></div></div>')
+
+    st.subheader("Последние дни рынка")
+    day_tiles(market_days(8))
+    st.caption("Среднее изменение цены по всем монетам выборки за день (сохранённые данные).")
+
+    session_block("BTC-USD", "BTC")
 
     m1, m2, m3 = st.columns(3, gap="medium")
     with m1:
@@ -1469,7 +1896,165 @@ def render_overview():
                 "Волатильность, %", min_value=0, max_value=vmax, format="%.0f"),
         })
     st.caption("Кликни по строке, чтобы открыть монету. Заголовки столбцов сортируют таблицу.")
-    handle_table_selection(event, order)
+    handle_table_selection(event, order, "_scr_sig")
+
+
+# ---------- сводка волатильности ----------
+def render_summary():
+    vol = df["volatility"] * 100
+    n = len(df)
+    cur30 = (hist.iloc[-1] * 100).reindex(df.index)
+    cap_b = pd.qcut(df["market_cap"].rank(method="first"), 4,
+                    labels=["Мелкие", "Средние", "Крупные", "Крупнейшие"])
+    age_b = pd.qcut(df["age_years"].rank(method="first"), 3, labels=["Молодые", "Средние", "Зрелые"])
+    med_cap = vol.groupby(cap_b, observed=True).median()
+    gap = float(med_cap["Мелкие"] - med_cap["Крупнейшие"])
+    top3 = vol.nlargest(3)
+    bot3 = vol.nsmallest(3)
+
+    banners([
+        banner("Главный результат выборки",
+               f"Медианная волатильность у <b>крупнейших</b> монет <b>{med_cap['Крупнейшие']:.0f}%</b>, у "
+               f"<b>мелких</b> {med_cap['Мелкие']:.0f}%: разница <b>{gap:+.0f} п.п.</b>"
+               + (" в пользу крупных." if gap > 0 else "."), "acc" if gap > 0 else "warn", "◆"),
+        banner("Самые неспокойные",
+               ", ".join(f"<b>{esc(df.loc[t, 'symbol_up'])}</b> {v:.0f}%" for t, v in top3.items()), "down", "▲"),
+        banner("Самые спокойные",
+               ", ".join(f"<b>{esc(df.loc[t, 'symbol_up'])}</b> {v:.0f}%" for t, v in bot3.items()), "up", "▼"),
+    ])
+
+    q1, q3 = float(vol.quantile(.25)), float(vol.quantile(.75))
+    hi_share = float(df["risk"].isin(["Высокий", "Очень высокий"]).mean())
+    kpi_grid([
+        kpi("Монет в выборке", str(n), f"период {esc(M['period_start'])} — {esc(M['period_end'])}", tone="acc"),
+        kpi("Медиана", f"{vol.median():.0f}%", f"среднее {vol.mean():.0f}%",
+            svg_spark(hist.median(axis=1).tail(120) * 100, ACCENT), "acc"),
+        kpi("Разброс", f"{vol.min():.0f}–{vol.max():.0f}%", f"межквартильный размах {q3 - q1:.0f} п.п.", tone="cyan"),
+        kpi("Доля рискованных", f"{hi_share:.0%}", "классы «высокий» и «очень высокий»",
+            svg_gauge(hi_share, DOWN), "down"),
+    ])
+
+    counts = df["risk"].value_counts().reindex(RISK_ORDER).fillna(0).astype(int)
+    stack = "".join(
+        f'<div style="width:{max(cnt / n * 100, 3):.1f}%;background:{RISK_COLORS[r]};animation-delay:{.12 * k:.2f}s">'
+        f'{cnt}</div>' for k, (r, cnt) in enumerate(counts.items()) if cnt > 0)
+    legend = "".join(f'<span class="chip muted"><i style="width:8px;height:8px;border-radius:50%;display:inline-block;'
+                     f'background:{RISK_COLORS[r]}"></i>{esc(r)}</span> ' for r in RISK_ORDER)
+    md(f'<div class="panel"><div class="panel-t"><i style="background:{ACCENT}"></i>Монеты по классам риска</div>'
+       f'<div class="stack">{stack}</div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">{legend}</div></div>')
+
+    g1, g2 = st.columns(2)
+    with g1:
+        fig = go.Figure(go.Histogram(x=vol, nbinsx=24, marker_color=ACCENT, opacity=0.85,
+                                     hovertemplate="%{x:.0f}%: %{y} монет<extra></extra>"))
+        for val, nm, col in ((vol.median(), "медиана", WARN), (q1, "25%", MUTED), (q3, "75%", MUTED)):
+            fig.add_vline(x=float(val), line_dash="dot", line_color=col,
+                          annotation_text=nm, annotation_font_color=col)
+        style(fig, 340, "Распределение волатильности монет")
+        fig.update_layout(xaxis_title="Годовая волатильность, %", yaxis_title="Монет", bargap=0.06)
+        show(fig, key="sum_hist")
+    with g2:
+        bx = pd.DataFrame({"v": vol, "g": cap_b.astype(str)})
+        fig2 = px.box(bx, x="g", y="v", points="all",
+                      category_orders={"g": ["Мелкие", "Средние", "Крупные", "Крупнейшие"]},
+                      color_discrete_sequence=[ACCENT])
+        style(fig2, 340, "Волатильность по группам капитализации")
+        fig2.update_layout(xaxis_title="", yaxis_title="Годовая волатильность, %")
+        show(fig2, key="sum_box_cap")
+
+    g3, g4 = st.columns(2)
+    with g3:
+        bx2 = pd.DataFrame({"v": vol, "g": age_b.astype(str)})
+        fig3 = px.box(bx2, x="g", y="v", points="all",
+                      category_orders={"g": ["Молодые", "Средние", "Зрелые"]},
+                      color_discrete_sequence=[CYAN])
+        style(fig3, 320, "Волатильность по возрасту монеты")
+        fig3.update_layout(xaxis_title="", yaxis_title="Годовая волатильность, %")
+        show(fig3, key="sum_box_age")
+    with g4:
+        mc = vol.groupby(cap_b, observed=True).median().reindex(["Мелкие", "Средние", "Крупные", "Крупнейшие"])
+        fig4 = go.Figure(go.Bar(x=list(mc.index), y=mc.values, marker_color=[RISK_COLORS["Очень высокий"],
+                                RISK_COLORS["Высокий"], RISK_COLORS["Средний"], RISK_COLORS["Низкий"]],
+                                hovertemplate="%{x}: %{y:.0f}%<extra></extra>"))
+        style(fig4, 320, "Медианная волатильность по группам капитализации")
+        fig4.update_layout(yaxis_title="%")
+        show(fig4, key="sum_bar_cap")
+
+    st.subheader("Тепловая карта волатильности по месяцам")
+    h1, h2 = st.columns(2)
+    n_show = h1.select_slider("Сколько крупнейших монет показывать", options=sorted({min(20, n), min(40, n), n}),
+                              value=min(40, n), key="sum_heat_n")
+    with h2:
+        sort_by = seg("Сортировка", ["По капитализации", "По волатильности"], "sum_heat_sort")
+    mon = (hist * 100).resample("MS").mean()
+    tick = list(df.head(n_show).index)
+    tick = [t for t in tick if t in mon.columns]
+    if sort_by == "По волатильности":
+        tick = sorted(tick, key=lambda t: -float(df.loc[t, "volatility"]))
+    z = mon[tick].T
+    fig5 = go.Figure(go.Heatmap(
+        z=z.values, x=[f"{MONTHS[d.month - 1]} {d.year}" for d in z.columns],
+        y=[df.loc[t, "symbol_up"] for t in tick],
+        colorscale=[[0, "#0c0a1a"], [0.35, "#3a2a8f"], [0.7, "#7c5cff"], [1, "#ff3b6b"]],
+        colorbar=dict(title="%"), hovertemplate="%{y} · %{x}: %{z:.0f}%<extra></extra>"))
+    style(fig5, int(min(900, 22 * len(tick) + 130)))
+    fig5.update_yaxes(autorange="reversed")
+    show(fig5, key="sum_heat")
+    st.caption("Каждая клетка: средняя 30-дневная волатильность монеты за месяц. Тёмные клетки спокойнее, "
+               "красные неспокойнее. Хорошо видны общие всплески рынка, когда краснеют все строки сразу.")
+
+    st.subheader("Рейтинг всех монет по волатильности")
+    r1, r2 = st.columns([2, 3])
+    qtxt = r1.text_input("Поиск", placeholder="Название или тикер", key="sum_q", label_visibility="collapsed")
+    levels = r2.pills("Риск", RISK_ORDER, selection_mode="multi", default=RISK_ORDER,
+                      key="sum_lv", label_visibility="collapsed") if hasattr(st, "pills") else RISK_ORDER
+    rd = df.assign(vol_pct=vol, cur=cur30).sort_values("vol_pct", ascending=False)
+    rd = rd[rd["risk"].isin(levels or RISK_ORDER)]
+    if qtxt:
+        qq = qtxt.strip().lower()
+        rd = rd[rd["name"].str.lower().str.contains(qq) | rd["symbol_up"].str.lower().str.contains(qq)]
+    if rd.empty:
+        st.info("Ничего не найдено. Измени поиск или фильтры.")
+    else:
+        vs = vol_spark()
+        rank_all = vol.rank(ascending=False, method="min").astype(int)
+        table = pd.DataFrame({
+            "Лого": rd["image"].where(rd["image"].astype(str).str.startswith("http"), None),
+            "#": rank_all.reindex(rd.index),
+            "Монета": rd["name"] + " · " + rd["symbol_up"],
+            "Волатильность, %": rd["vol_pct"].round(0),
+            "Ожидаемая, %": (rd["expected_vol"] * 100).round(0),
+            "Отклонение, п.п.": (rd["vs_norm"] * 100).round(0),
+            "Сейчас (30 дн.), %": rd["cur"].round(0),
+            "Сейчас к норме, %": ((rd["cur"] / rd["vol_pct"] - 1) * 100).round(0),
+            "60 дней": [vs.get(t) for t in rd.index],
+            "Риск": rd["risk"],
+            "Капитализация, млрд $": (rd["market_cap"] / 1e9).round(2),
+        })
+        order = list(rd.index)
+        vmax = float(max(150, table["Волатильность, %"].max()))
+        event = st.dataframe(
+            table, hide_index=True, height=560, on_select="rerun", selection_mode="single-row",
+            key="sum_table",
+            column_config={
+                "Лого": st.column_config.ImageColumn(" ", width="small"),
+                "Волатильность, %": st.column_config.ProgressColumn(
+                    "Волатильность, %", min_value=0, max_value=vmax, format="%.0f"),
+                "60 дней": st.column_config.LineChartColumn("Волатильность, 60 дн.", y_min=0, y_max=1),
+            })
+        st.caption("Кликни по строке, чтобы открыть монету. «Сейчас к норме» показывает, насколько текущая "
+                   "30-дневная волатильность выше или ниже средней за весь период.")
+        handle_table_selection(event, order, "_sum_sig")
+        st.download_button("Скачать рейтинг (CSV)", table.drop(columns=["Лого", "60 дней"]).to_csv(index=False)
+                           .encode("utf-8-sig"), "volatility_ranking.csv", "text/csv", key="sum_dl")
+
+    b1, b2 = st.columns(2, gap="medium")
+    with b1:
+        st.subheader("Самые неспокойные")
+        vol_rows([(t, float(vol[t]), float(df.loc[t, "vs_norm"] * 100)) for t in vol.nlargest(5).index], "sv_hi")
+    with b2:
+        st.subheader("Самые спокойные")
+        vol_rows([(t, float(vol[t]), float(df.loc[t, "vs_norm"] * 100)) for t in vol.nsmallest(5).index], "sv_lo")
 
 
 # ---------- вкладка «Рынок» ----------
@@ -1614,14 +2199,12 @@ def render_compare():
 
 
 # ====================== РАЗМЕТКА СТРАНИЦЫ ======================
-st.markdown(
-    '<div class="topbar"><div class="brand">'
-    '<svg width="28" height="28" viewBox="0 0 26 26"><rect width="26" height="26" rx="8" fill="#4f7cff"/>'
-    '<polyline points="4,15 8,15 11,7 14,20 17,11 19,15 22,15" fill="none" stroke="#fff" '
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-    'vola<span class="brand-sub">crypto risk terminal</span></div>'
-    f'<div class="topnote">{M["n"]} монет · {M["period_start"][:4]}–{M["period_end"][:4]}</div></div>',
-    unsafe_allow_html=True)
+md('<div class="topbar"><div class="brand">'
+   '<svg width="28" height="28" viewBox="0 0 26 26"><rect width="26" height="26" rx="8" fill="#7c5cff"/>'
+   '<polyline points="4,15 8,15 11,7 14,20 17,11 19,15 22,15" fill="none" stroke="#fff" '
+   'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+   'vola<span class="brand-sub">crypto risk terminal</span></div>'
+   f'<div class="topnote">{M["n"]} монет · {M["period_start"][:4]}–{M["period_end"][:4]}</div></div>')
 tape()
 
 bar1, bar2 = st.columns([4, 1.3])
@@ -1642,15 +2225,18 @@ if hasattr(st, "pills"):
     st.pills("Быстрый выбор", quick_opts, key="quick", on_change=on_quick,
              format_func=lambda t: df.loc[t, "symbol_up"], label_visibility="collapsed")
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(
-    ["Обзор", "Монета", "Графики", "Риск", "Портфель", "Рынок", "Конвертер", "Как это работает"])
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs(
+    ["Обзор", "Сводка", "Монета", "Графики", "Риск", "Портфель", "Рынок", "Конвертер",
+     "Как это работает"])
 
-# ---------- Обзор ----------
 with tab1:
     render_overview()
 
-# ---------- Монета ----------
 with tab2:
+    render_summary()
+
+# ---------- Монета ----------
+with tab3:
     head_logo, head_text = st.columns([1, 9])
     img = row.get("image")
     if isinstance(img, str) and img.startswith("http"):
@@ -1659,6 +2245,20 @@ with tab2:
     head_text.caption(f"Место по капитализации: #{int(row['market_cap_rank'])}, "
                       f"около {row['market_cap'] / 1e9:.1f} млрд $, "
                       f"возраст данных {row['age_years']:.1f} лет")
+
+    pct_rank = float((df["volatility"] < row["volatility"]).mean())
+    dev = float(row["vs_norm"] * 100)
+    if dev > 5:
+        banners([banner("Рискованнее нормы", f"<b>{esc(row['symbol_up'])}</b> волатильнее, чем обычно бывает при таком "
+                        f"размере и возрасте: <b>{dev:+.0f} п.п.</b> к модели. Рискованнее {pct_rank:.0%} монет выборки.",
+                        "down", "▲")])
+    elif dev < -5:
+        banners([banner("Спокойнее нормы", f"<b>{esc(row['symbol_up'])}</b> спокойнее, чем обычно бывает при таком "
+                        f"размере и возрасте: <b>{dev:+.0f} п.п.</b> к модели. Рискованнее {pct_rank:.0%} монет выборки.",
+                        "up", "▼")])
+    else:
+        banners([banner("Риск близок к норме", f"<b>{esc(row['symbol_up'])}</b> ведёт себя так, как модель ожидает для "
+                        f"размера и возраста ({dev:+.0f} п.п.). Рискованнее {pct_rank:.0%} монет выборки.", "acc", "◎")])
 
     left, right = st.columns(2)
     with left:
@@ -1673,10 +2273,10 @@ with tab2:
                 "bar": {"color": color, "thickness": 0.3},
                 "bgcolor": "rgba(0,0,0,0)", "borderwidth": 0,
                 "steps": [
-                    {"range": [0, q1], "color": "rgba(22,199,132,0.18)"},
-                    {"range": [q1, q2], "color": "rgba(232,193,90,0.18)"},
-                    {"range": [q2, q3], "color": "rgba(245,165,36,0.18)"},
-                    {"range": [q3, vmax_g], "color": "rgba(234,57,67,0.18)"},
+                    {"range": [0, q1], "color": "rgba(25,230,140,0.16)"},
+                    {"range": [q1, q2], "color": "rgba(255,209,102,0.16)"},
+                    {"range": [q2, q3], "color": "rgba(255,159,67,0.16)"},
+                    {"range": [q3, vmax_g], "color": "rgba(255,59,107,0.16)"},
                 ],
                 "threshold": {"line": {"color": "white", "width": 4},
                               "thickness": 0.85, "value": row["expected_vol"] * 100},
@@ -1688,27 +2288,18 @@ with tab2:
 
     with right:
         vh = " vh" if row["risk"] == "Очень высокий" else ""
-        st.markdown(
-            f'<span class="badge{vh}" style="background:{color}22;color:{color};'
-            f'border:1px solid {color}">Риск: {row["risk"]}</span>',
-            unsafe_allow_html=True)
+        md(f'<span class="badge{vh}" style="background:{color}22;color:{color};'
+           f'border:1px solid {color}">Риск: {esc(row["risk"])}</span>')
         st.caption("Уровень относителен: монета сравнивается только с другими "
                    "криптовалютами выборки, а не с акциями или облигациями.")
         st.metric("Ожидаемая для размера и возраста", f"{row['expected_vol']:.0%}",
                   delta=f"{row['vs_norm'] * 100:+.0f} п.п. к норме", delta_color="inverse")
-        pct = (df["volatility"] < row["volatility"]).mean()
-        st.write(f"**{row['symbol_up']}** рискованнее, чем {pct:.0%} монет выборки.")
-        if row["vs_norm"] > 0.05:
-            st.info("Эта монета заметно рискованнее, чем обычно бывает "
-                    "при таком размере и возрасте.")
-        elif row["vs_norm"] < -0.05:
-            st.info("Эта монета спокойнее, чем обычно бывает "
-                    "при таком размере и возрасте.")
-        else:
-            st.info("Риск этой монеты близок к норме для её размера и возраста.")
 
     st.subheader("Сейчас на рынке")
     live_panel(coin, float(row["expected_vol"]))
+
+    st.subheader("Активность по часам суток")
+    session_block(coin, row["symbol_up"])
 
     with st.expander("Где монета среди остальных"):
         others = df.drop(coin)
@@ -1716,7 +2307,7 @@ with tab2:
         fig_p.add_trace(go.Scatter(
             x=others["log_cap"], y=others["volatility"] * 100, mode="markers",
             text=others["name"], name="Другие монеты",
-            marker=dict(size=8, color="#5b7ad8", opacity=0.6),
+            marker=dict(size=8, color="#6a58c9", opacity=0.6),
             hovertemplate="%{text}<br>Волатильность: %{y:.0f}%<extra></extra>"))
         fig_p.add_trace(go.Scatter(
             x=[row["log_cap"]], y=[row["volatility"] * 100], mode="markers+text",
@@ -1733,7 +2324,7 @@ with tab2:
             show_btc = st.toggle("Сравнить с BTC", value=(coin != "BTC-USD"), key="hist_btc")
             fig_h = go.Figure()
             fig_h.add_trace(go.Scatter(x=hist.index, y=hist[coin] * 100, mode="lines",
-                                       line=dict(color=color, width=2), name=row["symbol_up"]))
+                                       line=dict(color=color, width=2, shape="spline"), name=row["symbol_up"]))
             if show_btc and coin != "BTC-USD" and "BTC-USD" in hist.columns:
                 fig_h.add_trace(go.Scatter(x=hist.index, y=hist["BTC-USD"] * 100, mode="lines",
                                            opacity=0.6, line=dict(color=MUTED, width=1.5),
@@ -1757,24 +2348,24 @@ with tab2:
                "гораздо большими колебаниями. Точнее потери оценивает вкладка «Риск».")
 
 # ---------- Графики ----------
-with tab3:
+with tab4:
     t_head, t_auto = st.columns([3, 1])
     t_head.subheader(f"{row['name']}: графики и инструменты")
     auto = t_auto.toggle("Автообновление", key="st_auto", help="Перерисовывать график раз в минуту")
     studio(coin, auto)
 
 # ---------- Риск ----------
-with tab4:
+with tab5:
     st.subheader(f"{row['name']}: волатильность и риск")
     risk_tools(coin)
 
 # ---------- Портфель ----------
-with tab5:
+with tab6:
     st.subheader("Портфель")
     portfolio_tab()
 
 # ---------- Рынок ----------
-with tab6:
+with tab7:
     n_all = len(df)
     f1, f2 = st.columns(2)
     levels = f1.multiselect("Уровень риска", RISK_ORDER, default=RISK_ORDER, key="mk_levels")
@@ -1791,14 +2382,14 @@ with tab6:
     render_compare()
 
 # ---------- Конвертер ----------
-with tab7:
+with tab8:
     st.subheader("Конвертер валют и криптовалют")
     st.caption("Курсы обновляются раз в минуту. Можно переводить монеты в валюты, "
                "валюты в монеты и монеты друг в друга.")
     converter()
 
 # ---------- Как это работает ----------
-with tab8:
+with tab9:
     st.header("Как это работает")
     formula = (f"ожидаемая волатильность ≈ {M['const']:.2f} "
                f"{M['b_cap']:+.3f} × log10(капитализация) "
@@ -1819,13 +2410,16 @@ with tab8:
 **Как считается волатильность:** стандартное отклонение дневных логарифмических
 доходностей, умноженное на корень из 365 (крипторынок работает каждый день).
 
-**Что живое, а что нет:** цены, лента, свечи, графики, инструменты риска, портфель и
-конвертер обновляются по данным Yahoo Finance. Модель, рейтинг риска, индекс
-волатильности рынка и вкладка «Рынок» посчитаны по сохранённым данным на {M['built']}.
+**Что живое, а что нет:** цены, лента, свечи, графики, инструменты риска, портфель, карта
+суток и конвертер обновляются по данным Yahoo Finance. Модель, рейтинг риска, индекс
+волатильности рынка, сводка и вкладка «Рынок» посчитаны по сохранённым данным на {M['built']}.
 
 **Индекс волатильности рынка:** процентиль текущей медианной 30-дневной волатильности
 монет выборки относительно всей её истории (0 это самый спокойный период, 100 самый
 беспокойный).
+
+**Сводка:** рейтинг всех монет по волатильности, распределение, сравнение групп по
+капитализации и возрасту, тепловая карта по месяцам.
 
 **Инструменты:** конус волатильности, распределение доходностей и VaR, просадки, бета к
 BTC, три способа измерить волатильность (по закрытиям, Паркинсон, Гарман–Класс), потери в
