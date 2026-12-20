@@ -1,7 +1,7 @@
 import html as _html
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from inspect import signature
 from pathlib import Path
 
@@ -18,14 +18,14 @@ st.set_page_config(page_title="Vola · риск криптовалют", page_ic
 
 # ---------- палитра ----------
 TEXT, MUTED, ACCENT = "#e9ebf1", "#8c93a6", "#7c5cff"
-UP, DOWN, WARN, VIOLET, CYAN = "#22c55e", "#ef4444", "#f59e0b", "#a78bfa", "#22d3ee"
+UP, DOWN, WARN, VIOLET, CYAN = "#0ecb81", "#f6465d", "#f59e0b", "#a78bfa", "#22d3ee"
 GRID = "rgba(255,255,255,0.07)"
 TRANSPARENT = "rgba(0,0,0,0)"
 FONT = "Geist, system-ui, sans-serif"
 RISK_ORDER = ["Низкий", "Средний", "Высокий", "Очень высокий"]
-RISK_COLORS = {"Низкий": "#22c55e", "Средний": "#eab308",
-               "Высокий": "#f97316", "Очень высокий": "#ef4444"}
-ASSET_COLORS = ["#7c5cff", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa",
+RISK_COLORS = {"Низкий": "#0ecb81", "Средний": "#eab308",
+               "Высокий": "#f97316", "Очень высокий": "#f6465d"}
+ASSET_COLORS = ["#7c5cff", "#0ecb81", "#f59e0b", "#f6465d", "#a78bfa",
                 "#22d3ee", "#f472b6", "#84cc16", "#fb923c", "#94a3b8"]
 TONES = {"acc": ACCENT, "up": UP, "down": DOWN, "warn": WARN, "cyan": CYAN}
 
@@ -34,7 +34,7 @@ st.markdown("""
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap');
 :root {
   --bg:#0b0d12; --card:#12151c; --card2:#181c26; --line:#232837; --line2:#2f3547;
-  --text:#e9ebf1; --muted:#8c93a6; --acc:#7c5cff; --up:#22c55e; --down:#ef4444; --warn:#f59e0b;
+  --text:#e9ebf1; --muted:#8c93a6; --acc:#7c5cff; --up:#0ecb81; --down:#f6465d; --warn:#f59e0b;
 }
 html { font-size: 15px; }
 .stApp { background: var(--bg); font-family: 'Geist', system-ui, sans-serif; color: var(--text); }
@@ -46,7 +46,7 @@ h3 { font-size: 1.05rem !important; margin: .35rem 0 .15rem; }
 div[data-testid="stCaptionContainer"], .stCaption { color: var(--muted); }
 
 @keyframes fadeUp { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.55); } 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(14,203,129,.55); } 70% { box-shadow: 0 0 0 7px rgba(14,203,129,0); } 100% { box-shadow: 0 0 0 0 rgba(14,203,129,0); } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes arcIn { from { stroke-dasharray: 0 100; } }
 @keyframes fadeIn { to { opacity: 1; } }
@@ -124,8 +124,8 @@ div[data-testid="stToast"] { border: 1px solid var(--line2); border-radius: 12px
 .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap:8px; margin: 4px 0 10px; }
 .tile { padding:8px 11px; border-radius:10px; border:1px solid var(--line); }
 .tile-d { color: var(--muted); font-size:.76rem; } .tile-v { font-weight:650; font-size:1.02rem; font-variant-numeric: tabular-nums; }
-.tile.g { background: rgba(34,197,94,.09); border-color: rgba(34,197,94,.3); } .tile.g .tile-v { color: var(--up); }
-.tile.r { background: rgba(239,68,68,.09); border-color: rgba(239,68,68,.3); } .tile.r .tile-v { color: var(--down); }
+.tile.g { background: rgba(14,203,129,.09); border-color: rgba(14,203,129,.3); } .tile.g .tile-v { color: var(--up); }
+.tile.r { background: rgba(246,70,93,.09); border-color: rgba(246,70,93,.3); } .tile.r .tile-v { color: var(--down); }
 .panel { background: var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
 .panel-t { display:flex; align-items:center; gap:8px; color: var(--muted); font-size:.82rem; margin-bottom:6px; }
 .panel-t i { width:7px; height:7px; border-radius:50%; display:inline-block; }
@@ -286,11 +286,15 @@ def style(fig, height=400, title=None):
     fig.update_layout(
         template="plotly_dark", height=height, title=title,
         paper_bgcolor=TRANSPARENT, plot_bgcolor=TRANSPARENT,
-        font=dict(family=FONT, color=TEXT),
-        transition=dict(duration=350, easing="cubic-in-out"),
+        font=dict(family=FONT, color=TEXT, size=12),
+        title_font=dict(size=14, color=TEXT),
+        hoverlabel=dict(bgcolor="#171b26", bordercolor="#2f3547", font=dict(family=FONT, size=12, color=TEXT)),
+        transition=dict(duration=300, easing="cubic-in-out"),
         margin=dict(l=10, r=10, t=44 if title else 10, b=10))
-    fig.update_xaxes(gridcolor=GRID, zeroline=False)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False)
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, linecolor="rgba(255,255,255,0.10)",
+                     tickfont=dict(size=11, color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor="rgba(255,255,255,0.10)",
+                     tickfont=dict(size=11, color=MUTED))
     return fig
 
 
@@ -702,16 +706,61 @@ def toggle_watch(t):
     qp_set("w", ",".join(df.loc[x, "symbol_up"] for x in w))
 
 
-# ---------- график-студия ----------
-TF = {
-    "1 час": ("1h", {"7 дней": "7d", "1 месяц": "1mo", "3 месяца": "3mo"}),
-    "1 день": ("1d", {"1 месяц": "1mo", "3 месяца": "3mo", "6 месяцев": "6mo",
-                      "1 год": "1y", "2 года": "2y", "5 лет": "5y"}),
-    "1 неделя": ("1wk", {"2 года": "2y", "5 лет": "5y", "Всё время": "max"}),
+# ---------- графики в стиле торговых терминалов ----------
+INTERVALS = {
+    "1 час": dict(yf="1h", res=None, ranges={"7 дней": 7, "1 месяц": 30, "3 месяца": 90, "6 месяцев": 180},
+                  default="1 месяц"),
+    "4 часа": dict(yf="1h", res="4h", ranges={"1 месяц": 30, "3 месяца": 90, "6 месяцев": 180,
+                                              "1 год": 365, "2 года": 700}, default="6 месяцев"),
+    "1 день": dict(yf="1d", res=None, ranges={"1 месяц": 30, "3 месяца": 90, "6 месяцев": 180,
+                                              "1 год": 365, "2 года": 730, "3 года": 1095}, default="3 года"),
+    "1 неделя": dict(yf="1wk", res=None, ranges={"1 год": 365, "2 года": 730, "3 года": 1095, "5 лет": 1825},
+                     default="3 года"),
+    "1 месяц": dict(yf="1mo", res=None, ranges={"2 года": 730, "3 года": 1095, "5 лет": 1825, "Всё время": 100000},
+                    default="5 лет"),
 }
-PPY = {"1h": 24 * 365, "1d": 365, "1wk": 52}
-OVERLAYS = ["SMA 20", "SMA 50", "EMA 20", "Боллинджер", "Фибоначчи"]
-PANELS = ["Объём", "RSI", "MACD", "ATR", "Волатильность", "Парк. волатильность"]
+PPY = {"1 час": 24 * 365, "4 часа": 6 * 365, "1 день": 365, "1 неделя": 52, "1 месяц": 12}
+OVERLAYS = ["MA 7", "MA 25", "MA 99", "EMA 20", "EMA 50", "SMA 200", "Боллинджер", "Фибоначчи", "Объём"]
+PANELS = ["RSI", "MACD", "ATR", "Волатильность", "Парк. волатильность"]
+CHART_TYPES = ["Свечи", "Полые свечи", "Heikin Ashi", "OHLC-бары", "Линия", "Область"]
+MA_COLORS = {"MA 7": "#f0b90b", "MA 25": "#e056fd", "MA 99": "#9b6bff",
+             "EMA 20": "#22d3ee", "EMA 50": "#fb923c", "SMA 200": "#e5e7eb"}
+GRID2 = "rgba(255,255,255,0.045)"
+DAILY_DAYS = 1095 + 260   # 3 года и запас для длинных средних
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_hist(ticker, interval, days, resample=None):
+    try:
+        if interval in ("1wk", "1mo"):
+            d = yf.download(ticker, period="max", interval=interval, auto_adjust=True, progress=False)
+        else:
+            start = (datetime.now(timezone.utc) - timedelta(days=int(days))).strftime("%Y-%m-%d")
+            d = yf.download(ticker, start=start, interval=interval, auto_adjust=True, progress=False)
+    except Exception:
+        return None
+    if d is None or d.empty:
+        return None
+    if isinstance(d.columns, pd.MultiIndex):
+        d.columns = d.columns.get_level_values(0)
+    d = d[["Open", "High", "Low", "Close", "Volume"]].dropna().reset_index()
+    d = d.rename(columns={d.columns[0]: "Date"})
+    if resample:
+        d = (d.set_index("Date").resample(resample)
+             .agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+             .dropna().reset_index())
+    return d if len(d) else None
+
+
+def heikin_ashi(d):
+    o_, h_, l_, c_ = (d[k].to_numpy(dtype=float) for k in ("Open", "High", "Low", "Close"))
+    ha_c = (o_ + h_ + l_ + c_) / 4
+    ha_o = np.empty(len(d))
+    ha_o[0] = (o_[0] + c_[0]) / 2
+    for i in range(1, len(d)):
+        ha_o[i] = (ha_o[i - 1] + ha_c[i - 1]) / 2
+    return pd.DataFrame({"Open": ha_o, "High": np.maximum.reduce([h_, ha_o, ha_c]),
+                         "Low": np.minimum.reduce([l_, ha_o, ha_c]), "Close": ha_c})
 
 
 def vol_estimators(d, w, ppy):
@@ -732,116 +781,230 @@ def atr_pct_series(d):
     return tr.ewm(alpha=1 / 14, adjust=False).mean() / d["Close"] * 100
 
 
-def build_chart(d, ctype, inds, log_y=False, slider=False, ppy=365, height=None):
+def price_fmt(p):
+    return ",.0f" if p >= 1000 else (",.2f" if p >= 1 else (".4f" if p >= 0.01 else ".8f"))
+
+
+def fdate(t, intraday):
+    t = pd.Timestamp(t)
+    return f"{t.day} {MONTHS[t.month - 1]} {t.year}" + (f" {t:%H:%M}" if intraday else "")
+
+
+def build_chart(d, sym, ctype, ov, pn, log_y=False, slider=False, ppy=365, n=None, height=620,
+                compare=None, interval_label="1 день", intraday=False):
     d = d.reset_index(drop=True)
-    x, c = d["Date"], d["Close"]
-    has_vol = "Volume" in d.columns and d["Volume"].sum() > 0
-    extras = [i for i in PANELS if i in inds and (i != "Объём" or has_vol)]
-    rows = 1 + len(extras)
-    height = height or (500 + 100 * len(extras))
-    heights = [0.58] + [0.42 / len(extras)] * len(extras) if extras else [1.0]
-    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True,
-                        row_heights=heights, vertical_spacing=0.025)
+    N = len(d)
+    n = N if not n else int(min(n, N))
+    sl = slice(N - n, N)
+    D = d.iloc[sl].reset_index(drop=True)
+    x = D["Date"]
+    o, h, l, c = D["Open"], D["High"], D["Low"], D["Close"]
+    fc = d["Close"]
+    has_vol = "Volume" in d.columns and float(d["Volume"].sum()) > 0
+    show_vol = "Объём" in ov and has_vol
+    panels = [p for p in PANELS if p in pn]
+    rows = 1 + len(panels)
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.02,
+                        row_heights=[1.0] + [0.28] * len(panels) if panels else [1.0],
+                        specs=[[{"secondary_y": True}]] + [[{}] for _ in panels])
 
-    if ctype == "Свечи":
-        fig.add_trace(go.Candlestick(
-            x=x, open=d["Open"], high=d["High"], low=d["Low"], close=c,
-            increasing_line_color=UP, increasing_fillcolor=UP,
-            decreasing_line_color=DOWN, decreasing_fillcolor=DOWN,
-            name="Цена"), row=1, col=1)
-    elif ctype == "OHLC-бары":
-        fig.add_trace(go.Ohlc(
-            x=x, open=d["Open"], high=d["High"], low=d["Low"], close=c,
-            increasing_line_color=UP, decreasing_line_color=DOWN,
-            name="Цена"), row=1, col=1)
+    def ly(v):
+        return float(np.log10(v)) if log_y and v > 0 else float(v)
+
+    lp = float(c.iloc[-1])
+    lc = UP if lp >= float(o.iloc[-1]) else DOWN
+
+    # --- основной график цены ---
+    if ctype in ("Свечи", "Полые свечи", "Heikin Ashi", "OHLC-бары"):
+        P = heikin_ashi(D) if ctype == "Heikin Ashi" else D
+        prev_c = c.shift(1)
+        chg = ((c / prev_c - 1) * 100).fillna(0.0)
+        hover = [f"<b>{fdate(t, intraday)}</b><br>O {fmt_price(a)}  H {fmt_price(b)}  L {fmt_price(e)}  C {fmt_price(f)}"
+                 f"<br><span style='color:{UP if g >= 0 else DOWN}'>{g:+.2f}%</span>"
+                 for t, a, b, e, f, g in zip(x, o, h, l, c, chg)]
+        if ctype == "OHLC-бары":
+            fig.add_trace(go.Ohlc(x=x, open=P["Open"], high=P["High"], low=P["Low"], close=P["Close"],
+                                  increasing_line_color=UP, decreasing_line_color=DOWN,
+                                  text=hover, hoverinfo="text", name="Цена"), row=1, col=1, secondary_y=False)
+        else:
+            hollow = ctype == "Полые свечи"
+            fig.add_trace(go.Candlestick(
+                x=x, open=P["Open"], high=P["High"], low=P["Low"], close=P["Close"],
+                increasing=dict(line=dict(color=UP, width=1), fillcolor="rgba(0,0,0,0)" if hollow else UP),
+                decreasing=dict(line=dict(color=DOWN, width=1), fillcolor=DOWN),
+                text=hover, hoverinfo="text", name="Цена"), row=1, col=1, secondary_y=False)
     elif ctype == "Линия":
-        fig.add_trace(go.Scatter(x=x, y=c, mode="lines", name="Цена",
-                                 line=dict(color=ACCENT, width=2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x, y=c, mode="lines", name="Цена", line=dict(color="#8fb4ff", width=2),
+                                 hovertemplate="Цена %{y:,.4f}<extra></extra>"), row=1, col=1, secondary_y=False)
     else:
-        fig.add_trace(go.Scatter(x=x, y=c, mode="lines", name="Цена",
-                                 line=dict(color=ACCENT, width=2), fill="tozeroy",
-                                 fillcolor="rgba(124,92,255,0.16)"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x, y=c, mode="lines", name="Цена", line=dict(color="#8fb4ff", width=2),
+                                 fill="tozeroy", fillcolor="rgba(143,180,255,0.14)",
+                                 hovertemplate="Цена %{y:,.4f}<extra></extra>"), row=1, col=1, secondary_y=False)
         if not log_y:
-            lo, hi = float(c.min()), float(c.max())
-            pad = (hi - lo) * 0.08 or hi * 0.02
-            fig.update_yaxes(range=[lo - pad, hi + pad], row=1, col=1)
+            lo_, hi_ = float(c.min()), float(c.max())
+            pad = (hi_ - lo_) * 0.08 or hi_ * 0.02
+            fig.update_yaxes(range=[lo_ - pad, hi_ + pad], row=1, col=1, secondary_y=False)
 
-    def line(y, name, color, width=1.4):
-        fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name=name,
-                                 line=dict(color=color, width=width)), row=1, col=1)
+    # --- наложения ---
+    head_ma = []
 
-    if "SMA 20" in inds:
-        line(c.rolling(20).mean(), "SMA 20", "#b9a8ff")
-    if "SMA 50" in inds:
-        line(c.rolling(50).mean(), "SMA 50", CYAN)
-    if "EMA 20" in inds:
-        line(c.ewm(span=20, adjust=False).mean(), "EMA 20", WARN)
-    if "Боллинджер" in inds:
-        mid, sd = c.rolling(20).mean(), c.rolling(20).std()
-        fig.add_trace(go.Scatter(x=x, y=mid - 2 * sd, mode="lines", showlegend=False,
-                                 line=dict(color="#7a8ea0", width=1)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=x, y=mid + 2 * sd, mode="lines", name="Боллинджер",
-                                 line=dict(color="#7a8ea0", width=1), fill="tonexty",
-                                 fillcolor="rgba(122,142,160,0.12)"), row=1, col=1)
-    if "Фибоначчи" in inds:
-        hi, lo = float(d["High"].max()), float(d["Low"].min())
+    def add_line(series, name, color, width=1.3, dash=None):
+        s = series.iloc[sl].reset_index(drop=True)
+        fig.add_trace(go.Scatter(x=x, y=s, mode="lines", name=name,
+                                 line=dict(color=color, width=width, dash=dash),
+                                 hovertemplate=name + " %{y:,.4f}<extra></extra>"),
+                      row=1, col=1, secondary_y=False)
+        if len(s) and pd.notna(s.iloc[-1]):
+            head_ma.append(f"<span style='color:{color}'>{name} {fmt_price(float(s.iloc[-1]))}</span>")
+
+    for name, w in (("MA 7", 7), ("MA 25", 25), ("MA 99", 99), ("SMA 200", 200)):
+        if name in ov:
+            add_line(fc.rolling(w).mean(), name, MA_COLORS[name])
+    for name, w in (("EMA 20", 20), ("EMA 50", 50)):
+        if name in ov:
+            add_line(fc.ewm(span=w, adjust=False).mean(), name, MA_COLORS[name])
+    if "Боллинджер" in ov:
+        mid, sd = fc.rolling(20).mean(), fc.rolling(20).std()
+        lo_b = (mid - 2 * sd).iloc[sl].reset_index(drop=True)
+        up_b = (mid + 2 * sd).iloc[sl].reset_index(drop=True)
+        fig.add_trace(go.Scatter(x=x, y=lo_b, mode="lines", showlegend=False, hoverinfo="skip",
+                                 line=dict(color="rgba(143,180,255,.55)", width=1)), row=1, col=1, secondary_y=False)
+        fig.add_trace(go.Scatter(x=x, y=up_b, mode="lines", name="Боллинджер", hoverinfo="skip",
+                                 line=dict(color="rgba(143,180,255,.55)", width=1), fill="tonexty",
+                                 fillcolor="rgba(143,180,255,0.07)"), row=1, col=1, secondary_y=False)
+        add_line(mid, "BOLL 20", "rgba(143,180,255,.9)", 1.0, "dot")
+    if "Фибоначчи" in ov:
+        hi_f, lo_f = float(h.max()), float(l.min())
         for lvl in (0, 0.236, 0.382, 0.5, 0.618, 0.786, 1):
-            fig.add_hline(y=hi - (hi - lo) * lvl,
-                          line=dict(color="rgba(255,176,32,0.45)", width=1, dash="dot"),
-                          annotation_text=f"{lvl:.1%}", annotation_position="right",
+            fig.add_hline(y=ly(hi_f - (hi_f - lo_f) * lvl),
+                          line=dict(color="rgba(245,158,11,0.45)", width=1, dash="dot"),
+                          annotation_text=f"{lvl:.1%}", annotation_position="top left",
                           annotation_font=dict(size=10, color=WARN), row=1, col=1)
 
-    for i, name in enumerate(extras, start=2):
-        if name == "Объём":
-            cols = np.where(c >= d["Open"], UP, DOWN).tolist()
-            fig.add_trace(go.Bar(x=x, y=d["Volume"], marker_color=cols, opacity=0.55,
-                                 name="Объём"), row=i, col=1)
-        elif name == "RSI":
-            delta = c.diff()
+    if compare is not None and len(compare) > 3:
+        def key(s):
+            idx = pd.DatetimeIndex(s)
+            if idx.tz is not None:
+                idx = idx.tz_convert("UTC").tz_localize(None)
+            return idx
+        kv = pd.Series(c.to_numpy(), index=key(x))
+        kb = pd.Series(compare["Close"].to_numpy(), index=key(compare["Date"]))
+        kv, kb = kv[~kv.index.duplicated()], kb[~kb.index.duplicated()]
+        j = kv.index.intersection(kb.index)
+        if len(j) > 3:
+            yb = kb.reindex(kv.index).ffill() * (float(kv[j[0]]) / float(kb[j[0]]))
+            fig.add_trace(go.Scatter(x=kv.index if False else x, y=yb.to_numpy(), mode="lines",
+                                     name="BTC в масштабе монеты", line=dict(color=MUTED, width=1.4, dash="dash"),
+                                     hovertemplate="BTC (масштаб) %{y:,.4f}<extra></extra>"),
+                          row=1, col=1, secondary_y=False)
+
+    if show_vol:
+        vcol = np.where(c.to_numpy() >= o.to_numpy(), UP, DOWN).tolist()
+        fig.add_trace(go.Bar(x=x, y=D["Volume"], marker_color=vcol, marker_line_width=0, opacity=0.38,
+                             name="Объём", hovertemplate="Объём %{y:,.0f}<extra></extra>"),
+                      row=1, col=1, secondary_y=True)
+        fig.update_yaxes(range=[0, float(D["Volume"].max()) * 4.4], showgrid=False, showticklabels=False,
+                         zeroline=False, showspikes=False, row=1, col=1, secondary_y=True)
+    else:
+        fig.update_yaxes(visible=False, row=1, col=1, secondary_y=True)
+
+    # --- нижние панели ---
+    def panel_label(i, text):
+        fig.add_annotation(xref="paper", yref=f"y{i + 1} domain", x=0.004, y=0.97, xanchor="left", yanchor="top",
+                           showarrow=False, align="left", text=text, font=dict(size=11, color=MUTED))
+
+    for i, name in enumerate(panels, start=2):
+        if name == "RSI":
+            delta = fc.diff()
             gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
             loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-            rsi = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
-            fig.add_trace(go.Scatter(x=x, y=rsi, mode="lines", name="RSI (14)",
-                                     line=dict(color=VIOLET, width=1.5)), row=i, col=1)
-            fig.add_hline(y=70, line_dash="dot", line_color=DOWN, row=i, col=1)
-            fig.add_hline(y=30, line_dash="dot", line_color=UP, row=i, col=1)
-            fig.update_yaxes(range=[0, 100], row=i, col=1)
+            rsi = (100 - 100 / (1 + gain / loss.replace(0, np.nan))).iloc[sl].reset_index(drop=True)
+            fig.add_hrect(y0=30, y1=70, fillcolor="rgba(124,92,255,0.06)", line_width=0, row=i, col=1)
+            fig.add_trace(go.Scatter(x=x, y=rsi, mode="lines", name="RSI (14)", line=dict(color=VIOLET, width=1.4),
+                                     hovertemplate="RSI %{y:.1f}<extra></extra>"), row=i, col=1)
+            fig.add_hline(y=70, line_dash="dot", line_color="rgba(246,70,93,.6)", line_width=1, row=i, col=1)
+            fig.add_hline(y=30, line_dash="dot", line_color="rgba(14,203,129,.6)", line_width=1, row=i, col=1)
+            fig.update_yaxes(range=[0, 100], tickvals=[30, 70], row=i, col=1)
+            panel_label(i, f"RSI (14)  <span style='color:{VIOLET}'>{rsi.iloc[-1]:.1f}</span>")
         elif name == "MACD":
-            macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
+            macd = fc.ewm(span=12, adjust=False).mean() - fc.ewm(span=26, adjust=False).mean()
             sig = macd.ewm(span=9, adjust=False).mean()
-            hh = macd - sig
-            fig.add_trace(go.Bar(x=x, y=hh, marker_color=np.where(hh >= 0, UP, DOWN).tolist(),
-                                 opacity=0.5, name="MACD гистограмма"), row=i, col=1)
-            fig.add_trace(go.Scatter(x=x, y=macd, mode="lines", name="MACD",
-                                     line=dict(color="#b9a8ff", width=1.4)), row=i, col=1)
-            fig.add_trace(go.Scatter(x=x, y=sig, mode="lines", name="Сигнал",
-                                     line=dict(color=WARN, width=1.4)), row=i, col=1)
+            hh = (macd - sig).iloc[sl].reset_index(drop=True)
+            m_, s_ = macd.iloc[sl].reset_index(drop=True), sig.iloc[sl].reset_index(drop=True)
+            fig.add_trace(go.Bar(x=x, y=hh, marker_color=np.where(hh >= 0, UP, DOWN).tolist(), opacity=0.55,
+                                 marker_line_width=0, name="MACD гистограмма",
+                                 hovertemplate="Гистограмма %{y:.4g}<extra></extra>"), row=i, col=1)
+            fig.add_trace(go.Scatter(x=x, y=m_, mode="lines", name="MACD", line=dict(color="#7aa2ff", width=1.2),
+                                     hovertemplate="MACD %{y:.4g}<extra></extra>"), row=i, col=1)
+            fig.add_trace(go.Scatter(x=x, y=s_, mode="lines", name="Сигнал", line=dict(color=WARN, width=1.2),
+                                     hovertemplate="Сигнал %{y:.4g}<extra></extra>"), row=i, col=1)
+            panel_label(i, f"MACD (12, 26, 9)  <span style='color:#7aa2ff'>{m_.iloc[-1]:.4g}</span>  "
+                           f"<span style='color:{WARN}'>{s_.iloc[-1]:.4g}</span>")
         elif name == "ATR":
-            fig.add_trace(go.Scatter(x=x, y=atr_pct_series(d), mode="lines",
-                                     name="ATR (14), % цены",
-                                     line=dict(color=WARN, width=1.5)), row=i, col=1)
+            atr = atr_pct_series(d).iloc[sl].reset_index(drop=True)
+            fig.add_trace(go.Scatter(x=x, y=atr, mode="lines", name="ATR", line=dict(color=WARN, width=1.4),
+                                     fill="tozeroy", fillcolor="rgba(245,158,11,0.08)",
+                                     hovertemplate="ATR %{y:.2f}%<extra></extra>"), row=i, col=1)
+            panel_label(i, f"ATR (14), % цены  <span style='color:{WARN}'>{atr.iloc[-1]:.2f}%</span>")
         elif name == "Волатильность":
             cc, _, _ = vol_estimators(d, 30, ppy)
-            fig.add_trace(go.Scatter(x=x, y=cc * 100, mode="lines",
-                                     name="Волатильность, % (30 свечей)",
-                                     line=dict(color="#b9a8ff", width=1.5)), row=i, col=1)
+            s_ = (cc * 100).iloc[sl].reset_index(drop=True)
+            fig.add_trace(go.Scatter(x=x, y=s_, mode="lines", name="Волатильность",
+                                     line=dict(color="#7aa2ff", width=1.4), fill="tozeroy",
+                                     fillcolor="rgba(122,162,255,0.08)",
+                                     hovertemplate="Волатильность %{y:.0f}%<extra></extra>"), row=i, col=1)
+            v_last = s_.dropna()
+            panel_label(i, "Волатильность, % годовых (30 свечей)  "
+                           + (f"<span style='color:#7aa2ff'>{v_last.iloc[-1]:.0f}%</span>" if len(v_last) else ""))
         else:
             _, park, _ = vol_estimators(d, 30, ppy)
-            fig.add_trace(go.Scatter(x=x, y=park * 100, mode="lines",
-                                     name="Парк. волатильность, %",
-                                     line=dict(color=CYAN, width=1.5)), row=i, col=1)
+            s_ = (park * 100).iloc[sl].reset_index(drop=True)
+            fig.add_trace(go.Scatter(x=x, y=s_, mode="lines", name="Парк. волатильность",
+                                     line=dict(color=CYAN, width=1.4),
+                                     hovertemplate="Паркинсон %{y:.0f}%<extra></extra>"), row=i, col=1)
+            v_last = s_.dropna()
+            panel_label(i, "Волатильность Паркинсона, %  "
+                           + (f"<span style='color:{CYAN}'>{v_last.iloc[-1]:.0f}%</span>" if len(v_last) else ""))
 
+    # --- шапка в стиле терминала, метка последней цены, водяной знак ---
+    prev_close = float(c.iloc[-2]) if len(c) > 1 else float(c.iloc[-1])
+    ch = lp / prev_close - 1
+    chc = UP if ch >= 0 else DOWN
+    head = (f"<b>{esc(sym)}</b> · {esc(interval_label)} · "
+            f"O <span style='color:{lc}'>{fmt_price(float(o.iloc[-1]))}</span>  "
+            f"H <span style='color:{lc}'>{fmt_price(float(h.iloc[-1]))}</span>  "
+            f"L <span style='color:{lc}'>{fmt_price(float(l.iloc[-1]))}</span>  "
+            f"C <span style='color:{lc}'>{fmt_price(lp)}</span>  "
+            f"<span style='color:{chc}'>{ch:+.2%}</span>")
+    if head_ma:
+        head += "<br>" + "  ".join(head_ma)
+    fig.add_annotation(xref="paper", yref="paper", x=0.004, y=1.0, xanchor="left", yanchor="bottom",
+                       showarrow=False, align="left", text=head, font=dict(size=12, color=TEXT))
+    fig.add_hline(y=ly(lp), line=dict(color=lc, width=1, dash="dot"), row=1, col=1)
+    fig.add_annotation(xref="paper", yref="y", x=1.0, y=ly(lp), xanchor="left", showarrow=False,
+                       text=fmt_price(lp), bgcolor=lc, borderpad=3, font=dict(size=11, color="#0b0d12"))
+    fig.add_annotation(xref="paper", yref="paper", x=0.5, y=0.58, showarrow=False, text=esc(sym),
+                       font=dict(size=84, color="rgba(255,255,255,0.035)"))
+
+    # --- оформление ---
     style(fig, height)
-    fig.update_layout(hovermode="x unified", dragmode="pan",
-                      legend=dict(orientation="h", y=1.03, x=0),
+    fig.update_layout(hovermode="x unified", dragmode="pan", showlegend=False,
+                      margin=dict(l=6, r=76, t=60 if head_ma else 44, b=8),
                       newshape=dict(line_color=WARN))
-    fig.update_xaxes(rangeslider_visible=False, showspikes=True, spikemode="across",
-                     spikesnap="cursor", spikethickness=1, spikecolor="#5b7285")
-    if slider:
-        fig.update_xaxes(rangeslider_visible=True, rangeslider_thickness=0.06,
-                         row=rows, col=1)
+    fig.update_xaxes(showgrid=True, gridcolor=GRID2, rangeslider_visible=False, showspikes=True,
+                     spikemode="across", spikesnap="cursor", spikedash="dot", spikethickness=1,
+                     spikecolor="rgba(255,255,255,0.5)", tickfont=dict(size=11, color=MUTED), showline=False)
+    fig.update_yaxes(showgrid=True, gridcolor=GRID2, side="right", tickfont=dict(size=11, color=MUTED),
+                     showspikes=True, spikemode="across", spikedash="dot", spikethickness=1,
+                     spikecolor="rgba(255,255,255,0.4)", showline=False, secondary_y=False, row=1, col=1)
+    for i in range(2, rows + 1):
+        fig.update_yaxes(showgrid=True, gridcolor=GRID2, side="right", tickfont=dict(size=10, color=MUTED),
+                         nticks=3, showline=False, row=i, col=1)
+    fig.update_yaxes(tickformat=price_fmt(lp), row=1, col=1, secondary_y=False)
     if log_y:
-        fig.update_yaxes(type="log", row=1, col=1)
+        fig.update_yaxes(type="log", row=1, col=1, secondary_y=False)
+    if slider:
+        fig.update_xaxes(rangeslider_visible=True, rangeslider_thickness=0.05, row=rows, col=1)
     return fig
 
 
@@ -854,29 +1017,40 @@ def chart_stats(d, ppy):
     return ret, d["High"].max(), d["Low"].min(), dd, vol
 
 
-def studio(coin, auto):
+def visible_count(d, days):
+    if days >= 100000 or len(d) < 2:
+        return len(d)
+    cutoff = d["Date"].iloc[-1] - pd.Timedelta(days=days)
+    return int(max((d["Date"] >= cutoff).sum(), 2))
+
+
+def studio(coin, sym, auto):
     @st.fragment(run_every="60s" if auto else None)
     def body():
-        c1, c2 = st.columns([1.2, 1])
-        with c1:
-            ctype = seg("Тип графика", ["Свечи", "OHLC-бары", "Линия", "Область"], "st_type")
-        with c2:
-            tf = seg("Интервал свечи", list(TF), "st_tf", default="1 день")
-        interval, periods = TF[tf]
-        plabels = list(periods)
-        per = seg("Период", plabels, f"st_per_{tf}", default=plabels[min(2, len(plabels) - 1)])
+        t1, t2 = st.columns([1.7, 2.6])
+        with t1:
+            iv = seg("Интервал свечи", list(INTERVALS), "st_iv", default="1 день")
+        cfg = INTERVALS[iv]
+        rlabels = list(cfg["ranges"])
+        with t2:
+            rng = seg("Период", rlabels, f"st_rng_{iv}", default=cfg["default"])
+        ctype = seg("Тип графика", CHART_TYPES, "st_type")
 
-        with st.expander("Индикаторы и настройки", expanded=True):
-            ov = chips("На графике цены", OVERLAYS, "st_ov", ["SMA 20"])
-            pn = chips("Отдельные панели", PANELS, "st_pn", ["Объём"])
-            o1, o2 = st.columns(2)
+        with st.expander("Индикаторы и настройки"):
+            ov = chips("На графике цены", OVERLAYS, "st_ov", ["MA 7", "MA 25", "MA 99", "Объём"])
+            pn = chips("Отдельные панели", PANELS, "st_pn", [])
+            o1, o2, o3 = st.columns(3)
             log_y = o1.toggle("Логарифмическая шкала", key="st_log")
             slider = o2.toggle("Ползунок диапазона", key="st_slider")
+            cmp_btc = o3.toggle("Сравнить с BTC", key="st_cmp", help="Линия BTC в масштабе цены монеты")
 
-        d = fetch(coin, periods[per], interval)
+        maxr = max(v for v in cfg["ranges"].values() if v < 100000) if any(
+            v < 100000 for v in cfg["ranges"].values()) else 1825
+        days = DAILY_DAYS if cfg["yf"] == "1d" else (min(729, maxr + 20) if cfg["yf"] == "1h" else 0)
+        d = fetch_hist(coin, cfg["yf"], days, cfg["res"])
         note = None
         if d is None:
-            if interval == "1d":
+            if iv == "1 день":
                 d = (ohlc_saved[ohlc_saved["Ticker"] == coin]
                      .drop(columns="Ticker").reset_index(drop=True))
                 note = f"Живые данные недоступны, показаны сохранённые на {M['built']}."
@@ -888,29 +1062,34 @@ def studio(coin, auto):
             st.warning("Для этой монеты слишком мало данных за выбранный период.")
             return
 
-        fig = build_chart(d, ctype, ov + pn, log_y, slider, PPY[interval])
+        n = visible_count(d, cfg["ranges"][rng])
+        cmp_df = None
+        if cmp_btc and coin != "BTC-USD":
+            cmp_df = fetch_hist("BTC-USD", cfg["yf"], days, cfg["res"])
+        intraday = cfg["yf"] == "1h"
+        fig = build_chart(d, sym, ctype, ov, pn, log_y, slider, PPY[iv], n=n, compare=cmp_df,
+                          interval_label=iv, intraday=intraday, height=640 + 110 * len(pn))
         show(fig, key="studio_chart", config=PLOT_CONFIG)
-        st.caption("Колёсико мыши меняет масштаб, перетаскивание сдвигает график. "
-                   "Линии, фигуры и сохранение в PNG находятся на панели над графиком. "
-                   "Индикаторы считаются по показанным данным, поэтому длинные средние "
-                   "начинаются не сразу.")
+        st.caption("Колёсико мыши меняет масштаб, перетаскивание сдвигает график. Линии, фигуры и сохранение в "
+                   "PNG находятся на панели над графиком. Индикаторы считаются по всей загруженной истории, "
+                   "поэтому длинные средние (MA 99, SMA 200) есть с первой свечи периода."
+                   + (" Heikin Ashi сглаживает свечи: цены в подсказке настоящие." if ctype == "Heikin Ashi" else ""))
         if note:
             st.caption(note)
         elif auto:
             now = datetime.now(timezone.utc).strftime("%H:%M:%S")
             st.caption(f"Автообновление раз в минуту, запрос в {now} UTC.")
 
-        ret, hi, lo, dd, vol = chart_stats(d, PPY[interval])
+        V = d.iloc[-n:]
+        ret, hi, lo, dd, vol = chart_stats(V, PPY[iv])
         m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Изменение за период", f"{ret:+.1%}")
         m2.metric("Максимум", "$" + fmt_price(hi))
         m3.metric("Минимум", "$" + fmt_price(lo))
         m4.metric("Макс. просадка", f"{dd:.1%}")
         m5.metric("Волатильность (год)", "н/д" if np.isnan(vol) else f"{vol:.0%}")
-        st.download_button("Скачать данные графика (CSV)",
-                           d.to_csv(index=False).encode("utf-8-sig"),
-                           f"{coin}_{interval}_{periods[per]}.csv", "text/csv",
-                           key="st_download")
+        st.download_button("Скачать данные графика (CSV)", V.to_csv(index=False).encode("utf-8-sig"),
+                           f"{coin}_{cfg['yf']}_{rng}.csv", "text/csv", key="st_download")
 
     body()
 
@@ -1626,15 +1805,15 @@ def render_leaders(last, chg, live):
 def render_market_time():
     idx = market_index()
     full, now, pct, vname, vcol = vol_index()
-    win = seg("Окно графика рынка", ["30 дн.", "90 дн.", "Всё"], "idx_per", default="Всё")
-    sub = idx if win == "Всё" else idx.tail(30 if win == "30 дн." else 90)
+    win = seg("Окно графика рынка", ["30 дн.", "90 дн.", "1 год", "Всё"], "idx_per", default="Всё")
+    sub = idx if win == "Всё" else idx.tail({"30 дн.": 30, "90 дн.": 90, "1 год": 365}[win])
     v = sub * 100
     rm = v.cummax()
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=rm.index, y=rm, mode="lines", line=dict(width=0), showlegend=False,
                              hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=v.index, y=v, mode="lines", line=dict(color="#9b83ff", width=2.4),
-                             fill="tonexty", fillcolor="rgba(239,68,68,0.22)", name="Индекс рынка",
+                             fill="tonexty", fillcolor="rgba(246,70,93,0.22)", name="Индекс рынка",
                              hovertemplate="%{x|%d.%m.%Y}<br>%{y:.1f}<extra></extra>"))
     style(fig, 320, "Рынок и его максимумы (равновзвешенный индекс монет, старт = 100)")
     fig.update_yaxes(range=[float(v.min()) * 0.96, float(rm.max()) * 1.03])
@@ -1865,7 +2044,7 @@ def render_summary():
         fig5 = go.Figure(go.Heatmap(
             z=z.values, x=[f"{MONTHS[d.month - 1]} {d.year}" for d in z.columns],
             y=[df.loc[t, "symbol_up"] for t in tick],
-            colorscale=[[0, "#0c0a1a"], [0.35, "#3a2a8f"], [0.7, "#7c5cff"], [1, "#ef4444"]],
+            colorscale=[[0, "#0c0a1a"], [0.35, "#3a2a8f"], [0.7, "#7c5cff"], [1, "#f6465d"]],
             colorbar=dict(title="%"), hovertemplate="%{y} · %{x}: %{z:.0f}%<extra></extra>"))
         style(fig5, int(min(900, 22 * len(tick) + 130)))
         fig5.update_yaxes(autorange="reversed")
@@ -1980,7 +2159,12 @@ def render_compare():
     })
     st.dataframe(cmp_tbl, hide_index=True)
 
-    days_cmp = seg("Период, дней", [30, 90, 180], "cmp_days", default=90)
+    avail = int(saved_pivot().shape[0])
+    opts = [(lb, dd_) for lb, dd_ in (("30 дн.", 30), ("90 дн.", 90), ("180 дн.", 180), ("1 год", 365),
+                                       ("3 года", 1095)) if dd_ < avail] + [("Всё", avail)]
+    dmap = dict(opts)
+    pick = seg("Период", list(dmap), "cmp_days", default="90 дн." if "90 дн." in dmap else list(dmap)[0])
+    days_cmp = dmap[pick]
     prc = (ohlc_saved[ohlc_saved["Ticker"].isin(picks)]
            .pivot(index="Date", columns="Ticker", values="Close").tail(days_cmp))
     norm = prc / prc.bfill().iloc[0] * 100
@@ -2031,42 +2215,29 @@ def coin_stats(coin):
     return out
 
 
-def crop_fig(fig, total, n):
-    for tr in fig.data:
-        for a in ("x", "y", "open", "high", "low", "close"):
-            v = getattr(tr, a, None)
-            if v is not None and not isinstance(v, str) and hasattr(v, "__len__") and len(v) == total:
-                setattr(tr, a, v[-n:])
-        mk = getattr(tr, "marker", None)
-        col = getattr(mk, "color", None) if mk is not None else None
-        if col is not None and not isinstance(col, str) and hasattr(col, "__len__") and len(col) == total:
-            tr.marker.color = col[-n:]
-
-
 @st.fragment(run_every="60s")
-def coin_chart(coin):
-    per = seg("Период", ["30 дн.", "90 дн.", "180 дн."], "coin_per", default="90 дн.")
-    n = int(per.split()[0])
-    daily = fetch(coin, "1y", "1d")
-    is_live = daily is not None and len(daily) > 60
+def coin_chart(coin, sym):
+    cfg = INTERVALS["1 день"]
+    rng = seg("Период", ["3 месяца", "1 год", "3 года"], "coin_per", default="3 года")
+    d = fetch_hist(coin, "1d", DAILY_DAYS, None)
+    is_live = d is not None and len(d) > 60
     if not is_live:
-        daily = (ohlc_saved[ohlc_saved["Ticker"] == coin]
-                 .drop(columns="Ticker").reset_index(drop=True))
-    if len(daily) < 10:
+        d = (ohlc_saved[ohlc_saved["Ticker"] == coin].drop(columns="Ticker").reset_index(drop=True))
+    if len(d) < 10:
         st.warning("Для этой монеты нет данных.")
         return
-    n = min(n, len(daily))
-    fig = build_chart(daily, "Свечи", ["SMA 20", "Объём", "Волатильность"], height=560)
-    crop_fig(fig, len(daily), n)
-    show(fig, key="coin_chart")
+    n = visible_count(d, cfg["ranges"][rng])
+    fig = build_chart(d, sym, "Свечи", ["MA 7", "MA 25", "MA 99", "Объём"], ["Волатильность"],
+                      ppy=365, n=n, height=700, interval_label="1 день")
+    show(fig, key="coin_chart", config=PLOT_CONFIG)
     now = datetime.now(timezone.utc).strftime("%H:%M:%S")
     dot = "" if is_live else " off"
     txt = (f"Живые данные Yahoo Finance · {now} UTC, возможна задержка" if is_live
            else f"Живые данные недоступны, показаны сохранённые на {M['built']}")
     md(f'<div class="status"><span class="live-dot{dot}"></span>{txt}</div>')
-    st.caption("Зелёная свеча: цена за день выросла, красная: упала. Чем длиннее свеча и её «тени», тем выше "
-               "волатильность в этот день. Внизу объём торгов и 30-дневная волатильность. "
-               "Больше инструментов на вкладках «Графики» и «Риск».")
+    st.caption("Свечи, объём и скользящие средние MA 7, 25 и 99, как на биржах. Внизу волатильность за 30 свечей. "
+               "Колёсико меняет масштаб, перетаскивание сдвигает график. Больше инструментов на вкладках "
+               "«Графики» и «Риск».")
 
 
 def render_coin(coin, row, color, c_all):
@@ -2108,7 +2279,7 @@ def render_coin(coin, row, color, c_all):
                "в долларах, без учёта курса евро. Не является инвестиционной рекомендацией.")
 
     st.subheader("График")
-    coin_chart(coin)
+    coin_chart(coin, row["symbol_up"])
 
     extra = seg("Подробнее", ["Положение среди монет", "История волатильности", "Часы суток"],
                 "coin_extra", default="Положение среди монет")
@@ -2249,7 +2420,7 @@ with tab4:
     t_head, t_auto = st.columns([3, 1])
     t_head.subheader(f"{row['name']}: графики и инструменты")
     auto = t_auto.toggle("Автообновление графика", key="st_auto", help="Перерисовывать график раз в минуту")
-    studio(coin, auto)
+    studio(coin, row["symbol_up"], auto)
 
 with tab5:
     st.subheader(f"{row['name']}: волатильность и риск")
@@ -2285,6 +2456,9 @@ with tab8:
 
 **Как считается волатильность:** стандартное отклонение дневных логарифмических
 доходностей, умноженное на корень из 365 (крипторынок работает каждый день).
+
+**Графики:** свечи, объём и индикаторы в стиле бирж; по умолчанию дневные свечи за 3 года, доступны интервалы
+от 1 часа до 1 месяца.
 
 **Что живое, а что нет:** цены, свечи, графики, инструменты риска, портфель, карта суток и
 конвертер обновляются по данным Yahoo Finance. Модель, рейтинг риска, индекс волатильности
