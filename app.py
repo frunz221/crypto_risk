@@ -475,7 +475,12 @@ def scale_html(value, expected, q1, q2, q3, vmax, color):
 
 
 def verdict_html(row, pct_rank, dev, vol30, color, scale):
-    lines = [f"Рискованнее, чем <b>{pct_rank:.0%}</b> монет выборки."]
+    if pct_rank == 0:
+        lines = ["Это самая спокойная монета выборки."]
+    elif pct_rank >= (len(df) - 1) / len(df):
+        lines = ["Это самая неспокойная монета выборки."]
+    else:
+        lines = [f"Рискованнее, чем <b>{pct_rank:.0%}</b> монет выборки."]
     if dev > 5:
         lines.append(f"На <b>{dev:+.0f} п.п.</b> выше нормы для своего размера и возраста.")
     elif dev < -5:
@@ -1633,7 +1638,7 @@ def converter():
     st.session_state.setdefault("cv_to", "EUR")
 
     a1, a2, a3, a4 = st.columns([1.1, 1.7, 0.4, 1.7])
-    amount = a1.number_input("Сумма", min_value=0.0, value=1.0, format="%g", key="cv_amount")
+    amount = a1.number_input("Сумма", min_value=0.0, value=1.0, format="%.8g", key="cv_amount")
     frm = a2.selectbox("Отдаю", opts, format_func=asset_label, key="cv_from")
     a3.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
     a3.button("⇄", on_click=swap_assets, key="cv_swap", help="Поменять местами")
@@ -2358,7 +2363,8 @@ def render_sidebar(c_all, live_all):
             quick_opts = list(dict.fromkeys(list(df.index[:8]) + st.session_state["watch"]))[:12]
             st.pills("Быстрый выбор", quick_opts, key="quick", on_change=on_quick,
                      format_func=lambda t: df.loc[t, "symbol_up"], label_visibility="collapsed")
-        st.markdown("##### Данные")
+        st.markdown("##### Настройки")
+        st.toggle("Пояснения для новичка", value=True, key="help_on")
         st.button("↻ Обновить данные", on_click=refresh_data, key="refresh", **BTN_KW)
         st.toggle("Автообновление страницы раз в минуту", key="auto_all")
         now = datetime.now(timezone.utc).strftime("%H:%M:%S")
@@ -2378,6 +2384,161 @@ def render_sidebar(c_all, live_all):
 def autorefresh():
     if time.time() - st.session_state.get("_last_full", time.time()) >= 55:
         st.rerun()
+
+
+# ---------- пояснения, страница проекта и словарь ----------
+EXPLAIN = {
+    "about": "Это краткая презентация исследования: вопрос, метод, результат и ограничения. Ниже можно менять "
+             "капитализацию и возраст и смотреть, какую волатильность ожидает модель.",
+    "coin": "Начни с вердикта: он сравнивает монету с другими. Шкала показывает, где она сейчас (белый круг) и где "
+            "ожидалась бы по модели (пунктир «норма»). Блок «в деньгах» переводит проценты в евро.",
+    "market": "Скринер это таблица всех монет: ищи, фильтруй, сортируй по заголовкам и кликай по строке, чтобы открыть "
+              "монету. Индекс волатильности от 0 до 100 показывает, насколько беспокоен рынок сравнительно со своей историей.",
+    "summary": "Рейтинг от самой неспокойной монеты к самой спокойной. «Отклонение» это разница с тем, что модель ожидает "
+               "для такого размера и возраста: плюс значит рискованнее нормы.",
+    "charts": "Свеча показывает открытие, максимум, минимум и закрытие за интервал. Зелёная: цена выросла, красная: упала. "
+              "Длинные свечи означают высокую волатильность. MA это средняя цена за 7, 25 или 99 свечей.",
+    "risk": "Выбери инструмент. «Конус» сравнивает текущую волатильность с историей монеты, «Просадки» показывают падения "
+            "от максимумов, «Потери в деньгах» переводят риск в сумму.",
+    "portfolio": "Изначально здесь пример, а не настоящие вложения. Замени монеты и количество своими. Сравни «долю капитала» "
+                 "и «долю риска»: монета может занимать мало денег и давать много риска.",
+    "converter": "Справочный пересчёт по рыночным котировкам. Реальные обменники берут комиссию и дают другой курс.",
+}
+
+
+def explain(key):
+    if st.session_state.get("help_on", True):
+        with st.expander("ℹ️ Как читать этот раздел"):
+            st.write(EXPLAIN[key])
+
+
+def close_welcome():
+    st.session_state["welcome_off"] = True
+
+
+def welcome():
+    if st.session_state.get("welcome_off"):
+        return
+    banners([
+        banner("1. Выбери монету", "Через поиск вверху, избранное слева или клик по строке таблицы.", "acc", "1"),
+        banner("2. Посмотри вердикт", "Вкладка «Монета»: уровень риска, норма по модели и потери в деньгах.", "cyan", "2"),
+        banner("3. Разберись глубже", "«Графики», «Риск» и «Словарь и тест» объясняют, откуда цифры.", "up", "3"),
+    ])
+    st.button("Понятно, скрыть подсказку", on_click=close_welcome, key="welcome_close")
+
+
+def effect_text(b, p, subject):
+    if p < 0.05 and b < 0:
+        return f"<b>Связь найдена:</b> {subject}, тем в среднем ниже волатильность."
+    if p < 0.05:
+        return f"<b>Связь обратная ожидаемой:</b> {subject}, тем в среднем выше волатильность."
+    return f"<b>Уверенной связи нет:</b> на этих данных нельзя утверждать, что чем {subject.replace('чем ', '')}, тем спокойнее монета."
+
+
+def render_about():
+    st.subheader("Зависит ли риск криптовалюты от её размера и возраста?")
+    kpi_grid([
+        kpi("Монет в выборке", str(M["n"]), f"{esc(M['period_start'])} — {esc(M['period_end'])}", tone="acc"),
+        kpi("Капитализация ×10", f"{M['b_cap'] * 100:+.1f} п.п.", esc(fmt_p(M["p_cap"])), tone="cyan",
+            info="Изменение годовой волатильности при том же возрасте."),
+        kpi("Плюс год истории", f"{M['b_age'] * 100:+.1f} п.п.", esc(fmt_p(M["p_age"])), tone="cyan",
+            info="Изменение годовой волатильности при той же капитализации."),
+        kpi("Объяснено моделью", f"{M['r2']:.0%}", "остальное зависит от других факторов", tone="warn"),
+    ])
+    banners([
+        banner("Размер", effect_text(M["b_cap"], M["p_cap"], "чем крупнее монета"), "acc", "◆"),
+        banner("Возраст", effect_text(M["b_age"], M["p_age"], "чем старше монета"), "acc", "◷"),
+        banner("Важно", "Модель показывает связь, а не причину, и описывает прошлое, а не будущее.", "warn", "!"),
+    ])
+    st.markdown("**Метод:** дневные логарифмические доходности → годовая волатильность → регрессия на логарифм "
+                "капитализации и возраст → проверки устойчивости (вкладка «Как это работает»).")
+
+    st.subheader("Попробуй модель")
+    caps = [0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 2000]
+    c1, c2 = st.columns(2)
+    cap_bn = c1.select_slider("Капитализация, млрд $", options=caps, value=10, key="sim_cap")
+    age_max = float(max(12.0, np.ceil(df["age_years"].max())))
+    age = c2.slider("Возраст истории, лет", 1.0, age_max, 5.0, 0.5, key="sim_age")
+    lc = float(np.log10(cap_bn * 1e9))
+    pred = max(0.0, M["const"] + M["b_cap"] * lc + M["b_age"] * age)
+    spread = float(df["vs_norm"].std())
+    a1, a2 = st.columns(2)
+    a1.metric("Ожидаемая годовая волатильность", f"{pred:.0%}")
+    a2.metric("Обычный разброс вокруг модели", f"±{spread * 100:.0f} п.п.",
+              help="Стандартное отклонение остатков: настоящие монеты отличаются от прогноза примерно настолько.")
+    if not (df["log_cap"].min() <= lc <= df["log_cap"].max() and
+            df["age_years"].min() <= age <= df["age_years"].max()):
+        st.warning("Такие значения выходят за пределы выборки: здесь прогнозу модели доверять нельзя.")
+    dist = (((df["log_cap"] - lc) / (df["log_cap"].std() or 1)) ** 2 +
+            ((df["age_years"] - age) / (df["age_years"].std() or 1)) ** 2)
+    st.caption("Самые похожие настоящие монеты: " + ", ".join(
+        f"{df.loc[t, 'symbol_up']} ({df.loc[t, 'volatility']:.0%})" for t in dist.nsmallest(3).index))
+
+    sc = df.assign(exp=df["expected_vol"] * 100, act=df["volatility"] * 100)
+    fig = px.scatter(sc, x="exp", y="act", color="risk", hover_name="name",
+                     category_orders={"risk": RISK_ORDER}, color_discrete_map=RISK_COLORS,
+                     hover_data={"exp": ":.0f", "act": ":.0f", "risk": False},
+                     labels={"exp": "Ожидаемая волатильность, %", "act": "Фактическая волатильность, %", "risk": "Риск"})
+    lo = float(min(sc["exp"].min(), sc["act"].min()))
+    hi = float(max(sc["exp"].max(), sc["act"].max()))
+    fig.add_shape(type="line", x0=lo, y0=lo, x1=hi, y1=hi, line=dict(color="white", dash="dash"))
+    fig.update_traces(marker=dict(size=10, opacity=0.85))
+    style(fig, 420, "Насколько точна модель: чем ближе точки к пунктиру, тем лучше")
+    show(fig, key="about_scatter")
+
+
+TERMS = {
+    "Волатильность": "Насколько сильно колеблется цена. Здесь это стандартное отклонение дневных доходностей в годовом выражении.",
+    "Рыночная капитализация": "Цена монеты, умноженная на число монет в обращении.",
+    "Логарифмическая доходность": "Натуральный логарифм отношения сегодняшней цены к вчерашней.",
+    "Просадка": "Падение цены от предыдущего максимума.",
+    "VaR 95%": "Потеря, которую в прошлом не превышали 95% периодов. Остальные 5% были хуже.",
+    "ATR": "Средний дневной размах цены, показывает «шум» внутри дня.",
+    "Бета к BTC": "Насколько в среднем меняется монета, когда BTC меняется на 1%.",
+    "Корреляция": "Насколько синхронно движутся две монеты, от −1 до 1.",
+    "RSI": "Индикатор от 0 до 100: соотношение недавних ростов и падений. Выше 70 и ниже 30 считают крайними зонами.",
+    "MACD": "Разница двух экспоненциальных средних, показывает смену темпа движения.",
+    "MA (скользящая средняя)": "Средняя цена за последние N свечей.",
+    "p-value": "Насколько вероятно увидеть такую связь случайно, если её на самом деле нет. Меньше 0,05 обычно считают значимым.",
+    "R²": "Доля различий между монетами, которую объясняет модель.",
+}
+
+QUIZ = [
+    ("Что показывает волатильность?", ["Насколько сильно колеблется цена", "Насколько вырастет цена", "Сколько монет в обращении"],
+     0, "Волатильность говорит о размахе колебаний, но не о направлении."),
+    ("Волатильность 80% годовых означает, что…", ["цена обязательно упадёт на 80%", "цена обычно колеблется очень широко",
+     "цена вырастет на 80%"], 1, "Это мера разброса, а не прогноз падения или роста."),
+    ("Почему здесь умножают на корень из 365?", ["Так принято для акций", "Крипторынок торгуется каждый день",
+     "Чтобы число было больше"], 1, "Для акций обычно берут около 252 торговых дней."),
+    ("Доказывает ли модель, что большая капитализация вызывает спокойствие цены?", ["Да", "Нет, она показывает только связь",
+     "Да, если R² больше 50%"], 1, "Связь не равна причине: могут влиять другие факторы."),
+    ("VaR 95% за неделю равен 15%. Это значит…", ["больше 15% потерять нельзя", "в 95% прошлых недель потеря была не больше 15%",
+     "каждую неделю теряется 15%"], 1, "Оставшиеся 5% недель были хуже."),
+]
+
+
+def render_help():
+    st.subheader("Словарь")
+    q = st.text_input("Найти термин", placeholder="например, VaR", key="term_q").strip().lower()
+    found = {k: v for k, v in TERMS.items() if q in k.lower() or q in v.lower()}
+    for k, v in found.items():
+        with st.expander(k):
+            st.write(v)
+    if not found:
+        st.info("Такого термина в словаре нет.")
+    st.subheader("Проверь себя")
+    score = done = 0
+    for i, (question, options, right, why) in enumerate(QUIZ):
+        ans = st.radio(f"{i + 1}. {question}", options, index=None, key=f"quiz_{i}")
+        if ans is None:
+            continue
+        done += 1
+        if options.index(ans) == right:
+            score += 1
+            st.success("Верно. " + why)
+        else:
+            st.error(f"Не совсем: правильный ответ «{options[right]}». {why}")
+    st.progress(done / len(QUIZ), text=f"Отвечено {done} из {len(QUIZ)}, верно {score}")
 
 
 # ====================== РАЗМЕТКА СТРАНИЦЫ ======================
@@ -2404,33 +2565,47 @@ if st.session_state.get("auto_all"):
 
 md(coinbar_html(coin, row, c_all, color))
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(
-    ["Монета", "Рынок", "Сводка", "Графики", "Риск", "Портфель", "Конвертер", "Как это работает"])
+welcome()
+tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs(
+    ["О проекте", "Монета", "Рынок", "Сводка", "Графики", "Риск", "Портфель", "Конвертер", "Как это работает",
+     "Словарь и тест"])
+with tab0:
+    explain("about")
+    render_about()
+with tab9:
+    render_help()
 
 with tab1:
+    explain("coin")
     render_coin(coin, row, color, c_all)
 
 with tab2:
+    explain("market")
     render_market_tab()
 
 with tab3:
+    explain("summary")
     render_summary()
 
 with tab4:
+    explain("charts")
     t_head, t_auto = st.columns([3, 1])
     t_head.subheader(f"{row['name']}: графики и инструменты")
     auto = t_auto.toggle("Автообновление графика", key="st_auto", help="Перерисовывать график раз в минуту")
     studio(coin, row["symbol_up"], auto)
 
 with tab5:
+    explain("risk")
     st.subheader(f"{row['name']}: волатильность и риск")
     risk_tools(coin)
 
 with tab6:
+    explain("portfolio")
     st.subheader("Портфель")
     portfolio_tab()
 
 with tab7:
+    explain("converter")
     st.subheader("Конвертер валют и криптовалют")
     st.caption("Курсы обновляются раз в минуту. Можно переводить монеты в валюты, "
                "валюты в монеты и монеты друг в друга.")
