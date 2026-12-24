@@ -245,6 +245,98 @@ c.selectbox("Монета", list(df.index), key="coin", on_change=to_coin, label
 
 
 # ====================== РЫНОК ======================
+HEATMAP = r"""<!doctype html><html><head><meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+*{box-sizing:border-box} body{margin:0;font-family:Geist,system-ui,sans-serif;color:#1b2233}
+#wrap{position:relative;height:648px;background:#fff;border:1px solid #eaecf2;border-radius:14px;overflow:hidden}
+#map{position:absolute;inset:6px}
+.t{position:absolute;border:2px solid #fff;border-radius:8px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25;transition:filter .15s,transform .15s}
+.t:hover{filter:brightness(.95);transform:scale(1.015);z-index:2;box-shadow:0 6px 18px rgba(20,30,60,.2)}
+.t img{border-radius:50%;background:#fff;margin-bottom:3px}
+#veil{position:absolute;inset:0;background:rgba(27,34,51,.35);display:none;align-items:center;justify-content:center;z-index:10}
+#card{background:#fff;border-radius:16px;width:min(760px,94%);padding:16px 18px;box-shadow:0 20px 60px rgba(20,30,60,.3);animation:pop .2s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+.head{display:flex;gap:12px;align-items:center} .head img{width:44px;height:44px;border-radius:50%} .head h3{margin:0;font-size:18px} .head small{color:#6b7385}
+.price{margin-left:auto;text-align:right;font-size:22px;font-weight:700} .price div{font-size:13px;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0} .s{background:#f6f7fb;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600} .s span{display:block;color:#6b7385;font-size:11px;font-weight:500}
+button{border:0;background:transparent;font:500 12px system-ui;padding:6px 10px;border-radius:7px;cursor:pointer;color:#5b6377} button:hover{background:#f0f2f8} button.on{background:#e5eaff;color:#3b5bdb}
+#x{font-size:18px;margin-left:8px} #c{height:330px}
+</style></head><body><div id="wrap"><div id="map"></div><div id="veil"><div id="card"></div></div></div>
+<script>
+const D=__DATA__, $=id=>document.getElementById(id), UP='#0ca678', DN='#f03e5c';
+const pc=v=>v===null?'—':(v>=0?'+':'')+v.toFixed(2)+'%';
+const color=v=>{if(v===null)return'#eef0f5';const k=Math.min(1,Math.abs(v)/D.scale),to=v>=0?[12,166,120]:[240,62,92];return`rgb(${to.map(c=>Math.round(241+(c-241)*(.12+.88*k))).join(',')})`;};
+function layout(items,x,y,w,h){ if(!items.length)return; if(items.length===1){tile(items[0],x,y,w,h);return;}
+ const total=items.reduce((a,b)=>a+b.size,0); let s=0,i=0; while(i<items.length-1&&s+items[i].size/2<total/2){s+=items[i].size;i++;} if(i===0){s=items[0].size;i=1;}
+ const k=s/total; if(w>=h){layout(items.slice(0,i),x,y,w*k,h);layout(items.slice(i),x+w*k,y,w*(1-k),h);}else{layout(items.slice(0,i),x,y,w,h*k);layout(items.slice(i),x,y+h*k,w,h*(1-k));}}
+function tile(c,x,y,w,h){const d=document.createElement('div');d.className='t';Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',background:color(c.ch)});
+ const m=Math.min(w,h), strong=c.ch!==null&&Math.abs(c.ch)>D.scale*.6; if(strong)d.style.color='#fff'; d.title=`${c.name}: ${pc(c.ch)}`;
+ let html=''; if(c.img&&m>44)html+=`<img src="${c.img}" width="${Math.min(46,m*.34)}" height="${Math.min(46,m*.34)}" onerror="this.remove()">`;
+ if(m>26)html+=`<b style="font-size:${Math.max(9,Math.min(20,m*.16))}px">${c.sym}</b>`; if(m>40)html+=`<span style="font-size:${Math.max(9,Math.min(14,m*.11))}px">${pc(c.ch)}</span>`;
+ d.innerHTML=html;d.onclick=()=>open(c);$('map').appendChild(d);}
+function draw(){$('map').innerHTML='';layout(D.coins,0,0,$('map').clientWidth,$('map').clientHeight);}
+let chart=null;
+function close(){$('veil').style.display='none';if(chart){chart.remove();chart=null;}}
+function open(c){close();$('veil').style.display='flex';
+ $('card').innerHTML=`<div class="head">${c.img?`<img src="${c.img}" onerror="this.remove()">`:''}<div><h3>${c.sym}</h3><small>${c.name}</small></div><div class="price">$${c.price}<div style="color:${(c.d1??0)>=0?UP:DN}">${pc(c.d1)} за 24ч</div></div><button id="x" title="Закрыть (Esc)">✕</button></div>
+ <div class="stats">${c.stats.map(s=>`<div class="s"><span>${s[0]}</span>${s[1]}</div>`).join('')}</div><div id="rg"></div><div id="c"></div>`;
+ $('x').onclick=close;
+ if(!window.LightweightCharts){$('c').textContent='Библиотека графика не загрузилась.';return;}
+ chart=LightweightCharts.createChart($('c'),{autoSize:true,layout:{textColor:'#6b7385'},grid:{vertLines:{color:'#f3f4f8'},horzLines:{color:'#f3f4f8'}},rightPriceScale:{borderVisible:false},timeScale:{borderVisible:false}});
+ const s=chart.addCandlestickSeries({upColor:UP,downColor:DN,wickUpColor:UP,wickDownColor:DN,borderVisible:false,priceFormat:{type:'price',precision:c.prec,minMove:Math.pow(10,-c.prec)}});
+ s.setData(c.k.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]})));
+ const n=c.k.length, bs=[];[['1М',30],['3М',91],['6М',182]].forEach(([l,d])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{bs.forEach(z=>z.classList.remove('on'));b.classList.add('on');if(n>d)chart.timeScale().setVisibleLogicalRange({from:n-d,to:n});else chart.timeScale().fitContent();};$('rg').appendChild(b);bs.push(b);});bs[1].click();}
+$('veil').onclick=e=>{if(e.target===$('veil'))close();}; document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+window.addEventListener('resize',draw); draw();
+</script></body></html>
+"""
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def map_history(tickers):
+    """Дневные свечи за полгода по всем монетам для всплывающих графиков."""
+    d = None
+    try:
+        d = yf.download(list(tickers), period="6mo", interval="1d", auto_adjust=True, progress=False)
+        if d is None or len(d) < 30:
+            d = None
+    except Exception:
+        d = None
+    out = {}
+    for t in tickers:
+        x = None
+        if d is not None and t in d["Close"].columns:
+            x = d.xs(t, axis=1, level=1)[["Open", "High", "Low", "Close"]].dropna()
+        if x is None or len(x) < 5:
+            x = saved[saved["Ticker"] == t].set_index("Date")[["Open", "High", "Low", "Close"]].tail(182)
+        out[t] = [[pd.Timestamp(i).strftime("%Y-%m-%d")] + [float(f"{v:.7g}") for v in row]
+                  for i, row in zip(x.index, x.to_numpy())]
+    return out
+
+
+def heatmap(names, ch, days, per):
+    hist_k = map_history(tuple(df.index))
+    num = lambda v: None if pd.isna(v) else round(float(v), 2)
+    coins = []
+    for t in sorted(names, key=lambda x: -df.loc[x, "market_cap"]):
+        r, p, v = df.loc[t], last(t), vol24(t)
+        coins.append({"sym": r["sym"], "name": r["name"], "img": r["image"] if has_logo(t) else "",
+                      "size": float(np.sqrt(r["market_cap"])), "ch": num(ch[t]), "d1": num(change(t)),
+                      "price": "—" if pd.isna(p) else price(p), "prec": 2 if p >= 1 else (4 if p >= 0.01 else 8),
+                      "k": hist_k[t],
+                      "stats": [["7 дней", "—" if pd.isna(change(t, 7)) else f"{change(t, 7):+.1f}%"],
+                                ["30 дней", "—" if pd.isna(change(t, 30)) else f"{change(t, 30):+.1f}%"],
+                                ["Капитализация", "$" + money(r["market_cap"])],
+                                ["Объём 24ч", "—" if pd.isna(v) else "$" + money(v)],
+                                ["Волатильность", f"{r['volatility']:.0%}"],
+                                ["Норма по модели", f"{r['expected_vol']:.0%}"], ["Риск", r["risk"]]]})
+    data = json.dumps({"coins": coins, "scale": {1: 5, 7: 12, 30: 25}[days]}).replace("</", "<\\/")
+    st.iframe(HEATMAP.replace("__DATA__", data), height=652)
+    st.caption(f"Нажми на монету, чтобы открыть её график. Цвет: изменение цены за {per}, площадь растёт с капитализацией.")
+
+
+
 def spark(t):
     s = close[t].dropna().tail(30).to_numpy() if t in close.columns else []
     if len(s) < 3:
@@ -312,13 +404,7 @@ def market_page():
         st.info("Здесь пока пусто. Открой монету и добавь её в избранное звёздочкой.")
         return
     if view == "Карта":
-        m = df.loc[names].assign(size=np.sqrt(df.loc[names, "market_cap"]), ch=ch[names])
-        fig = px.treemap(m, path=["sym"], values="size", color="ch", color_continuous_scale=[DOWN, "#eef0f5", UP],
-                         color_continuous_midpoint=0, hover_name="name")
-        fig.update_traces(texttemplate="<b>%{label}</b><br>%{color:+.1f}%", hovertemplate="%{label}: %{color:+.2f}%<extra></extra>")
-        fig.update_layout(height=620, margin=dict(l=0, r=0, t=0, b=0), coloraxis_showscale=False)
-        show(fig, "heat")
-        st.caption(f"Цвет: изменение цены за {per}. Размер плитки растёт с капитализацией.")
+        heatmap(names, ch, days, per)
         return
     size = 20
     pages = (len(names) - 1) // size + 1
@@ -339,83 +425,214 @@ def market_page():
 
 
 # ====================== МОНЕТА ======================
-TERMINAL = """<!doctype html><html><head><meta charset="utf-8">
+TERMINAL = r"""<!doctype html><html><head><meta charset="utf-8">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-body{margin:0;font-family:Geist,system-ui,sans-serif;background:#fff;color:#1b2233}
-#box{border:1px solid #eaecf2;border-radius:14px;overflow:hidden;background:#fff}
-#bar{display:flex;flex-wrap:wrap;gap:3px;padding:7px 8px;border-bottom:1px solid #eaecf2}
-button{border:0;background:transparent;color:#5b6377;font:500 12px Geist,system-ui;padding:5px 9px;border-radius:7px;cursor:pointer}
-button:hover{background:#f0f2f8} button.on{background:#e5eaff;color:#3b5bdb} button:active{transform:scale(.95)}
-.sep{width:1px;background:#eaecf2;margin:3px 5px}
-#legend{position:absolute;left:10px;top:7px;z-index:5;font-size:12px;pointer-events:none;line-height:1.6;font-variant-numeric:tabular-nums}
-#c{height:500px} #r{height:120px;border-top:1px solid #eaecf2} #err{padding:30px;color:#6b7385}
-</style></head><body><div id="box"><div id="bar"></div><div style="position:relative"><div id="legend"></div><div id="c"></div></div><div id="r"></div></div>
+*{box-sizing:border-box} body{margin:0;font-family:Geist,system-ui,sans-serif;--bg:#fff;--fg:#1b2233;--mut:#6b7385;--ln:#eaecf2;--hov:#f0f2f8}
+body.dark{--bg:#131722;--fg:#d6d9e0;--mut:#8b91a3;--ln:#2a2e39;--hov:#232734}
+#box{height:648px;display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:var(--bg);color:var(--fg)}
+.bar{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--ln);flex:none;white-space:nowrap}
+#bottom{border:0;border-top:1px solid var(--ln);overflow-x:auto}
+button{border:0;background:transparent;color:var(--fg);font:500 12px Geist,system-ui;padding:6px 8px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+button:hover{background:var(--hov)} button.on{background:#e5eaff;color:#3b5bdb} button:active{transform:scale(.94)} button:disabled{opacity:.35;cursor:default}
+.sep{width:1px;height:20px;background:var(--ln);margin:0 5px;flex:none} .grow{flex:1}
+#mid{flex:1;display:flex;min-height:0}
+#tools{width:42px;flex:none;border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;overflow-y:auto}
+#tools button{padding:5px} #tools hr{width:24px;border:0;border-top:1px solid var(--ln);margin:3px 0}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#charts{flex:1;display:flex;flex-direction:column;min-width:0}
+#main{flex:1;position:relative;min-height:0} #c,#cv{position:absolute;inset:0} #cv{z-index:3;pointer-events:none;width:100%;height:100%} #cv.draw{pointer-events:auto;cursor:crosshair}
+#rsi,#macd{height:105px;flex:none;border-top:1px solid var(--ln);display:none}
+#legend{position:absolute;left:10px;top:6px;z-index:4;font-size:12px;pointer-events:none;line-height:1.6;font-variant-numeric:tabular-nums}
+.pop{position:absolute;z-index:20;background:var(--bg);border:1px solid var(--ln);border-radius:12px;box-shadow:0 10px 30px rgba(20,30,60,.18);padding:6px;display:none;min-width:220px}
+.pop label,.pop .it{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:7px 10px;border-radius:8px;font-size:13px;cursor:pointer}
+.pop label:hover,.pop .it:hover{background:var(--hov)} .pop small{color:var(--mut)}
+#toast{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);background:#1b2233;color:#fff;font-size:12px;padding:7px 14px;border-radius:999px;z-index:30;display:none;white-space:nowrap}
+#clock{color:var(--mut);font-size:12px;padding:0 8px;font-variant-numeric:tabular-nums}
+#err{padding:30px;color:#6b7385}
+</style></head><body>
+<div id="box">
+ <div class="bar" id="top"></div>
+ <div id="mid"><div id="tools"></div><div id="charts"><div id="main"><div id="c"></div><canvas id="cv"></canvas><div id="legend"></div><div id="toast"></div></div><div id="rsi"></div><div id="macd"></div></div></div>
+ <div class="bar" id="bottom"></div>
+</div>
+<div class="pop" id="menu"></div><div class="pop" id="inds"></div>
 <script>
 const D = __DATA__;
-if (!window.LightweightCharts) { document.getElementById('box').innerHTML = '<div id="err">Библиотека графика не загрузилась. Проверь интернет и обнови страницу.</div>'; }
-else {
-let S = {type:'candle', ma:true, vol:true, rsi:false, log:false, range:D.range};
-try { Object.assign(S, JSON.parse(localStorage.getItem('vola_chart')||'{}')); S.range = D.range; } catch(e) {}
-const save = () => { try { localStorage.setItem('vola_chart', JSON.stringify(S)); } catch(e) {} };
-const UP='#0ca678', DN='#f03e5c';
-const opts = {autoSize:true, layout:{background:{color:'#fff'},textColor:'#6b7385',fontFamily:'Geist, system-ui'},
-  grid:{vertLines:{color:'#f3f4f8'},horzLines:{color:'#f3f4f8'}}, crosshair:{mode:0},
-  rightPriceScale:{borderColor:'#eaecf2',minimumWidth:78}, timeScale:{borderColor:'#eaecf2',timeVisible:D.intraday,rightOffset:4}};
-const chart = LightweightCharts.createChart(document.getElementById('c'), opts);
-const rsiChart = LightweightCharts.createChart(document.getElementById('r'), opts);
-const pf = {type:'price', precision:D.prec, minMove:Math.pow(10,-D.prec)};
-const series = {
-  candle: chart.addCandlestickSeries({upColor:UP,downColor:DN,wickUpColor:UP,wickDownColor:DN,borderVisible:false,priceFormat:pf}),
-  line: chart.addLineSeries({color:'#4c6ef5',lineWidth:2,priceFormat:pf}),
-  area: chart.addAreaSeries({lineColor:'#4c6ef5',topColor:'rgba(76,110,245,.25)',bottomColor:'rgba(76,110,245,0)',lineWidth:2,priceFormat:pf})};
-const bars = D.t.map((t,i)=>({time:t,open:D.o[i],high:D.h[i],low:D.l[i],close:D.c[i]}));
-series.candle.setData(bars);
-const closes = D.t.map((t,i)=>({time:t,value:D.c[i]})); series.line.setData(closes); series.area.setData(closes);
-const vol = chart.addHistogramSeries({priceScaleId:'v',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
-chart.priceScale('v').applyOptions({scaleMargins:{top:0.83,bottom:0}});
-vol.setData(D.t.map((t,i)=>({time:t,value:D.v[i],color:D.c[i]>=D.o[i]?'rgba(12,166,120,.35)':'rgba(240,62,92,.35)'})));
-const pts = a => D.t.map((t,i)=> a[i]===null ? {time:t} : {time:t,value:a[i]});
-const mas = [['ma7','#e8a100'],['ma25','#c026d3'],['ma99','#7048e8']].map(([k,col])=>{
-  const s = chart.addLineSeries({color:col,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pf});
-  s.setData(pts(D[k])); return s; });
-const rsi = rsiChart.addLineSeries({color:'#7048e8',lineWidth:1.5,title:'RSI 14',priceFormat:{type:'price',precision:0,minMove:1}});
-rsi.setData(pts(D.rsi)); [70,30].forEach(p=>rsi.createPriceLine({price:p,color:'#cbd0dc',lineStyle:2,lineWidth:1,axisLabelVisible:false}));
-let lock=false;
-const sync=(from,to)=>from.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(!r||lock||!S.rsi) return; lock=true; to.timeScale().setVisibleLogicalRange(r); lock=false; });
-sync(chart,rsiChart); sync(rsiChart,chart);
-const f = v => v.toLocaleString('en-US',{minimumFractionDigits:D.prec,maximumFractionDigits:D.prec});
-function legend(i){ const ch=i>0?(D.c[i]/D.c[i-1]-1)*100:0, col=ch>=0?UP:DN;
-  let h=`<b>${D.sym}</b> · ${D.iv} &nbsp;O <span style="color:${col}">${f(D.o[i])}</span> H <span style="color:${col}">${f(D.h[i])}</span> L <span style="color:${col}">${f(D.l[i])}</span> C <span style="color:${col}">${f(D.c[i])}</span> <span style="color:${col}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`;
-  if(S.ma) h+='<br>'+[['MA 7','ma7','#e8a100'],['MA 25','ma25','#c026d3'],['MA 99','ma99','#7048e8']].filter(x=>D[x[1]][i]!==null).map(x=>`<span style="color:${x[2]}">${x[0]} ${f(D[x[1]][i])}</span>`).join(' &nbsp;');
-  document.getElementById('legend').innerHTML=h; }
-const idx = new Map(D.t.map((t,i)=>[t,i]));
-chart.subscribeCrosshairMove(p=>legend(p.time!==undefined && idx.has(p.time) ? idx.get(p.time) : D.t.length-1));
-let levels=[], handles=[], drawing=false;
-function redraw(){ handles.forEach(([s,l])=>s.removePriceLine(l)); handles=levels.map(p=>[series[S.type], series[S.type].createPriceLine({price:p,color:'#4c6ef5',lineWidth:1,lineStyle:0,axisLabelVisible:true})]); }
-chart.subscribeClick(p=>{ if(!drawing||!p.point) return; const y=series[S.type].coordinateToPrice(p.point.y); if(y!==null){levels.push(y); redraw();} });
-function setRange(k){ const days={'1М':30,'3М':91,'6М':182,'1Г':365,'3Г':1095,'1Д':1,'1Н':7,'Всё':0}[k], end=D.t[D.t.length-1];
-  if(!days || end-days*86400<=D.t[0]) chart.timeScale().fitContent(); else chart.timeScale().setVisibleRange({from:end-days*86400,to:end}); }
-const bar=document.getElementById('bar');
-function btn(label, act, isOn){ const b=document.createElement('button'); b.textContent=label; b.onclick=()=>{act(); apply(); }; b._on=isOn; bar.appendChild(b); return b; }
-const sep=()=>{const s=document.createElement('div'); s.className='sep'; bar.appendChild(s);};
-D.ranges.forEach(k=>btn(k,()=>{S.range=k; setRange(k);},()=>S.range===k)); sep();
-[['Свечи','candle'],['Линия','line'],['Область','area']].forEach(([n,k])=>btn(n,()=>{S.type=k;},()=>S.type===k)); sep();
-btn('MA',()=>S.ma=!S.ma,()=>S.ma); btn('Объём',()=>S.vol=!S.vol,()=>S.vol); btn('RSI',()=>S.rsi=!S.rsi,()=>S.rsi); btn('Лог',()=>S.log=!S.log,()=>S.log); sep();
-btn('— Уровень',()=>drawing=!drawing,()=>drawing); btn('Стереть',()=>{levels=[];drawing=false;},()=>false); btn('Сброс',()=>{S.range=D.range; chart.priceScale('right').applyOptions({autoScale:true}); setRange(S.range);},()=>false);
-if(document.fullscreenEnabled) btn('⛶',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),()=>false);
-function apply(){ for(const k in series) series[k].applyOptions({visible:k===S.type});
-  mas.forEach(s=>s.applyOptions({visible:S.ma})); vol.applyOptions({visible:S.vol});
-  chart.priceScale('right').applyOptions({mode:S.log?1:0});
-  document.getElementById('r').style.display=S.rsi?'block':'none'; document.getElementById('c').style.height=S.rsi?'380px':'500px';
-  if(S.rsi) requestAnimationFrame(()=>{const r=chart.timeScale().getVisibleLogicalRange(); if(r) rsiChart.timeScale().setVisibleLogicalRange(r);});
-  [...bar.querySelectorAll('button')].forEach(b=>b.classList.toggle('on',!!b._on())); redraw(); legend(D.t.length-1); save(); }
-apply(); requestAnimationFrame(()=>setRange(S.range));
-}
-</script></body></html>"""
+(function(){
+if(!window.LightweightCharts){document.getElementById('box').innerHTML='<div id="err">Библиотека графика не загрузилась. Проверь интернет и обнови страницу.</div>';return;}
+const $=id=>document.getElementById(id), N=D.t.length, UP='#0ca678', DN='#f03e5c';
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let S=Object.assign({type:'candle',ma:true,ema:false,bb:false,vol:true,rsi:false,macd:false,cmp:false,log:false,pct:false,dark:false,grid:true,tools:true,magnet:false},store.get('vola_chart2',{}));
+S.range=D.range;
+const key='vola_draw_'+D.sym; let shapes=store.get(key,[]), undo=[], redo=[], tool='cursor', draft=null, sel=-1, drag=null, hidden=false, locked=false, replay=null, timer=null;
+const ch=LightweightCharts.createChart($('c'),{autoSize:true,crosshair:{mode:0},rightPriceScale:{minimumWidth:76},timeScale:{timeVisible:D.intraday,rightOffset:6}});
+const rc=LightweightCharts.createChart($('rsi'),{autoSize:true,crosshair:{mode:0},rightPriceScale:{minimumWidth:76},timeScale:{visible:false,rightOffset:6}});
+const mc=LightweightCharts.createChart($('macd'),{autoSize:true,crosshair:{mode:0},rightPriceScale:{minimumWidth:76},timeScale:{visible:false,rightOffset:6}});
+const pf={type:'price',precision:D.prec,minMove:Math.pow(10,-D.prec)};
+const main={candle:ch.addCandlestickSeries({upColor:UP,downColor:DN,wickUpColor:UP,wickDownColor:DN,borderVisible:false,priceFormat:pf}),
+ hollow:ch.addCandlestickSeries({upColor:'rgba(0,0,0,0)',downColor:DN,borderUpColor:UP,borderDownColor:DN,wickUpColor:UP,wickDownColor:DN,priceFormat:pf}),
+ bar:ch.addBarSeries({upColor:UP,downColor:DN,priceFormat:pf}),
+ line:ch.addLineSeries({color:'#4c6ef5',lineWidth:2,priceFormat:pf}),
+ area:ch.addAreaSeries({lineColor:'#4c6ef5',topColor:'rgba(76,110,245,.25)',bottomColor:'rgba(76,110,245,0)',lineWidth:2,priceFormat:pf})};
+const vol=ch.addHistogramSeries({priceScaleId:'v',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
+ch.priceScale('v').applyOptions({scaleMargins:{top:.83,bottom:0}});
+const thin=(c,color,extra={})=>c.addLineSeries(Object.assign({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pf},extra));
+const ema=(a,n)=>{const k=2/(n+1);let p=a[0];return a.map(v=>p=v*k+p*(1-k));};
+const sma=(a,n)=>a.map((v,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y,0)/n);
+const sm=sma(D.c,20), sd=D.c.map((v,i)=>i<19?null:Math.sqrt(D.c.slice(i-19,i+1).reduce((x,y)=>x+(y-sm[i])**2,0)/20));
+const e12=ema(D.c,12), e26=ema(D.c,26), mcd=e12.map((v,i)=>v-e26[i]), sig=ema(mcd,9);
+const ind={ma:[['MA 7',sma(D.c,7),'#e8a100'],['MA 25',sma(D.c,25),'#c026d3'],['MA 99',sma(D.c,99),'#7048e8']],
+ ema:[['EMA 20',ema(D.c,20),'#0891b2'],['EMA 50',ema(D.c,50),'#ea580c']],
+ bb:[['BB верх',sm.map((v,i)=>v===null?null:v+2*sd[i]),'#94a3b8'],['BB середина',sm,'#cbd5e1'],['BB низ',sm.map((v,i)=>v===null?null:v-2*sd[i]),'#94a3b8']]};
+const lines={}; for(const k in ind) lines[k]=ind[k].map(x=>thin(ch,x[2]));
+const cmp=thin(ch,'#f59f00',{lineWidth:2,title:'BTC в масштабе'});
+const rsiS=thin(rc,'#7048e8',{lineWidth:1.5,lastValueVisible:true,title:'RSI',priceFormat:{type:'price',precision:0,minMove:1}});
+[70,30].forEach(p=>rsiS.createPriceLine({price:p,color:'#cbd0dc',lineStyle:2,lineWidth:1,axisLabelVisible:false}));
+const mh=mc.addHistogramSeries({priceFormat:pf,lastValueVisible:false,priceLineVisible:false}), ml=thin(mc,'#4c6ef5',{title:'MACD'}), ms=thin(mc,'#f59f00');
+function feed(){ const n=replay===null?N:replay, T=D.t.slice(0,n);
+ const bars=T.map((t,i)=>({time:t,open:D.o[i],high:D.h[i],low:D.l[i],close:D.c[i]})), cl=T.map((t,i)=>({time:t,value:D.c[i]}));
+ ['candle','hollow','bar'].forEach(k=>main[k].setData(bars)); main.line.setData(cl); main.area.setData(cl);
+ vol.setData(T.map((t,i)=>({time:t,value:D.v[i],color:D.c[i]>=D.o[i]?'rgba(12,166,120,.35)':'rgba(240,62,92,.35)'})));
+ const pts=a=>T.map((t,i)=>a[i]===null?{time:t}:{time:t,value:a[i]});
+ for(const k in ind) ind[k].forEach((x,j)=>lines[k][j].setData(pts(x[1])));
+ let scale=null; cmp.setData(D.btc?T.map((t,i)=>{const b=D.btc[i]; if(b===null)return{time:t}; if(scale===null)scale=D.c[i]/b; return{time:t,value:b*scale};}):[]);
+ const diff=D.c.map((v,i)=>i?v-D.c[i-1]:0); let g=0,l=0; rsiS.setData(T.map((t,i)=>{g+=(Math.max(diff[i],0)-g)/14; l+=(Math.max(-diff[i],0)-l)/14; return i<14?{time:t}:{time:t,value:l?100-100/(1+g/l):100};}));
+ mh.setData(T.map((t,i)=>({time:t,value:mcd[i]-sig[i],color:mcd[i]>=sig[i]?'rgba(12,166,120,.6)':'rgba(240,62,92,.6)'}))); ml.setData(pts(mcd)); ms.setData(pts(sig));
+ legend(n-1); }
+const f=v=>v.toLocaleString('en-US',{minimumFractionDigits:D.prec,maximumFractionDigits:D.prec});
+function legend(i){const c=i>0?(D.c[i]/D.c[i-1]-1)*100:0,col=c>=0?UP:DN,s=v=>`<span style="color:${col}">${f(v)}</span>`;
+ let h=`<b>${D.sym}</b> · ${D.iv} &nbsp;O ${s(D.o[i])} H ${s(D.h[i])} L ${s(D.l[i])} C ${s(D.c[i])} <span style="color:${col}">${c>=0?'+':''}${c.toFixed(2)}%</span>`;
+ for(const k in ind) if(S[k]) h+='<br>'+ind[k].filter(x=>x[1][i]!==null).map(x=>`<span style="color:${x[2]}">${x[0]} ${f(x[1][i])}</span>`).join(' &nbsp;');
+ if(S.vol) h+=`<br><span style="color:var(--mut)">Объём ${Intl.NumberFormat('en',{notation:'compact'}).format(D.v[i])}</span>`; $('legend').innerHTML=h;}
+const idx=new Map(D.t.map((t,i)=>[t,i]));
+ch.subscribeCrosshairMove(p=>legend(p.time!==undefined&&idx.has(p.time)?idx.get(p.time):(replay??N)-1));
+let lock=false; [ch,rc,mc].forEach(a=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(!r||lock)return;lock=true;[ch,rc,mc].forEach(b=>{if(b!==a)b.timeScale().setVisibleLogicalRange(r)});lock=false;}));
+/* ---------- рисование ---------- */
+const cv=$('cv'), cx=cv.getContext('2d'), step=N>1?D.t[N-1]-D.t[N-2]:86400;
+const L2t=L=>{const i=Math.max(0,Math.min(N-1,Math.floor(L))), j=Math.min(N-1,i+1); return L<0||L>=N-1 ? (L<0?D.t[0]+L*step:D.t[N-1]+(L-(N-1))*step) : D.t[i]+(D.t[j]-D.t[i])*(L-i);};
+const t2L=t=>{if(t<=D.t[0])return(t-D.t[0])/step; if(t>=D.t[N-1])return N-1+(t-D.t[N-1])/step; let a=0,b=N-1; while(b-a>1){const m=(a+b)>>1; D.t[m]<=t?a=m:b=m;} return a+(t-D.t[a])/(D.t[b]-D.t[a]);};
+const act=()=>main[S.type];
+const X=t=>ch.timeScale().logicalToCoordinate(t2L(t)), Y=p=>act().priceToCoordinate(p);
+function point(e){const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let L=ch.timeScale().coordinateToLogical(x), p=act().coordinateToPrice(y);
+ if(L===null||p===null) return null;
+ if(S.magnet){const i=Math.max(0,Math.min(N-1,Math.round(L))); L=i; p=[D.o[i],D.h[i],D.l[i],D.c[i]].reduce((a,b)=>Math.abs(b-p)<Math.abs(a-p)?b:a);}
+ return {t:L2t(L),p,x,y};}
+const save=()=>store.set(key,shapes);
+function commit(){undo.push(JSON.stringify(shapes)); if(undo.length>60)undo.shift(); redo=[];}
+const FIB=[0,.236,.382,.5,.618,.786,1];
+function paint(s,selected){const a=s.a,b=s.b||s.a, x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p); if(x1===null||y1===null||x2===null||y2===null)return;
+ const W=cv.clientWidth,H=cv.clientHeight, col=s.type==='measure'?(b.p>=a.p?UP:DN):'#2962ff';
+ cx.strokeStyle=col; cx.fillStyle=col; cx.lineWidth=selected?2.5:1.5; cx.font='11px system-ui'; cx.setLineDash([]); cx.beginPath();
+ if(s.type==='trend'){cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();}
+ else if(s.type==='ray'){const k=4000/(Math.hypot(x2-x1,y2-y1)||1);cx.moveTo(x1,y1);cx.lineTo(x1+(x2-x1)*k,y1+(y2-y1)*k);cx.stroke();}
+ else if(s.type==='hline'){cx.moveTo(0,y1);cx.lineTo(W,y1);cx.stroke();cx.fillText(f(a.p),6,y1-4);}
+ else if(s.type==='vline'){cx.moveTo(x1,0);cx.lineTo(x1,H);cx.stroke();}
+ else if(s.type==='rect'){cx.globalAlpha=.12;cx.fillRect(x1,y1,x2-x1,y2-y1);cx.globalAlpha=1;cx.strokeRect(x1,y1,x2-x1,y2-y1);}
+ else if(s.type==='fib'){FIB.forEach(l=>{const p=b.p+(a.p-b.p)*l,y=Y(p);cx.beginPath();cx.moveTo(Math.min(x1,x2),y);cx.lineTo(Math.max(x1,x2),y);cx.stroke();cx.fillText(`${(l*100).toFixed(1)}%  ${f(p)}`,Math.min(x1,x2)+4,y-3);});cx.setLineDash([4,4]);cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();}
+ else if(s.type==='brush'){s.pts.forEach((q,i)=>{const x=X(q.t),y=Y(q.p);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();}
+ else if(s.type==='text'){cx.font='600 13px system-ui';cx.fillText(s.text,x1,y1);}
+ else if(s.type==='measure'){cx.globalAlpha=.13;cx.fillRect(x1,y1,x2-x1,y2-y1);cx.globalAlpha=1;cx.moveTo((x1+x2)/2,y1);cx.lineTo((x1+x2)/2,y2);cx.moveTo(x1,(y1+y2)/2);cx.lineTo(x2,(y1+y2)/2);cx.stroke();
+   const t=`${b.p>=a.p?'+':''}${f(b.p-a.p)} (${((b.p/a.p-1)*100).toFixed(2)}%) · ${Math.round(t2L(b.t)-t2L(a.t))} свечей · ${((b.t-a.t)/86400).toFixed(D.intraday?1:0)} дн.`;
+   const w=cx.measureText(t).width+14, tx=Math.max(4,Math.min(W-w-4,(x1+x2)/2-w/2)), ty=Math.max(4,Math.min(H-24,Math.max(y1,y2)+8));cx.fillRect(tx,ty,w,20);cx.fillStyle='#fff';cx.fillText(t,tx+7,ty+14);}
+ if(selected){cx.fillStyle='#fff';[[x1,y1],[x2,y2]].forEach(([x,y])=>{cx.beginPath();cx.arc(x,y,4,0,7);cx.fill();cx.stroke();});}}
+function loop(){const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1; if(cv.width!==W*r||cv.height!==H*r){cv.width=W*r;cv.height=H*r;}
+ cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H); cx.save();cx.beginPath();cx.rect(0,0,W-ch.priceScale('right').width(),H-ch.timeScale().height());cx.clip();
+ if(!hidden){shapes.forEach((s,i)=>paint(s,i===sel)); if(draft)paint(draft,false);} cx.restore(); requestAnimationFrame(loop);}
+const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,k=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(px-ax-k*dx,py-ay-k*dy);};
+function hit(x,y){for(let i=shapes.length-1;i>=0;i--){const s=shapes[i],a=s.a,b=s.b||s.a,x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p);
+ if(s.type==='hline'){if(Math.abs(y-y1)<6)return i;} else if(s.type==='vline'){if(Math.abs(x-x1)<6)return i;}
+ else if(s.type==='trend'){if(segd(x,y,x1,y1,x2,y2)<6)return i;} else if(s.type==='ray'){const k=4000/(Math.hypot(x2-x1,y2-y1)||1);if(segd(x,y,x1,y1,x1+(x2-x1)*k,y1+(y2-y1)*k)<6)return i;}
+ else if(s.type==='brush'){if(s.pts.some(q=>Math.hypot(x-X(q.t),y-Y(q.p))<8))return i;} else if(s.type==='text'){if(x>x1-4&&x<x1+s.text.length*8+4&&y>y1-16&&y<y1+4)return i;}
+ else if(x>=Math.min(x1,x2)-4&&x<=Math.max(x1,x2)+4&&y>=Math.min(y1,y2)-4&&y<=Math.max(y1,y2)+4)return i;} return -1;}
+const one=['hline','vline','text'];
+cv.addEventListener('pointerdown',e=>{const q=point(e); if(!q)return; const a={t:q.t,p:q.p};
+ if(one.includes(tool)){const s={type:tool,a}; if(tool==='text'){const v=prompt('Текст заметки'); if(!v){setTool('cursor');return;} s.text=v;} commit();shapes.push(s);save();setTool('cursor');return;}
+ if(tool==='brush'){draft={type:'brush',a,pts:[a]};cv.setPointerCapture(e.pointerId);return;}
+ if(!draft){draft={type:tool,a,b:a,px:q.x,py:q.y};cv.setPointerCapture(e.pointerId);} else finish(a);});
+cv.addEventListener('pointermove',e=>{if(!draft)return;const q=point(e);if(!q)return; if(draft.type==='brush')draft.pts.push({t:q.t,p:q.p}); else draft.b={t:q.t,p:q.p};});
+cv.addEventListener('pointerup',e=>{if(!draft)return;const q=point(e); if(draft.type==='brush'){finish(draft.pts[draft.pts.length-1]);} else if(q&&Math.hypot(q.x-draft.px,q.y-draft.py)>8) finish({t:q.t,p:q.p});});
+function finish(b){const s=draft;draft=null;delete s.px;delete s.py;s.b=b; if(s.type==='measure'){commit();shapes=shapes.filter(z=>z.type!=='measure');} else commit(); shapes.push(s);save();setTool('cursor');}
+$('main').addEventListener('pointerdown',e=>{if(tool!=='cursor'||hidden)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;sel=hit(x,y);
+ if(sel>=0&&!locked){e.stopPropagation();e.preventDefault();const q=point(e);drag={q,orig:JSON.stringify(shapes),moved:false};ch.applyOptions({handleScroll:false});}},true);
+window.addEventListener('pointermove',e=>{if(!drag)return;const q=point(e);if(!q)return;const dt=q.t-drag.q.t,dp=q.p-drag.q.p,s=JSON.parse(drag.orig)[sel];
+ const mv=z=>({t:z.t+dt,p:z.p+dp}); s.a=mv(s.a); if(s.b)s.b=mv(s.b); if(s.pts)s.pts=s.pts.map(mv); shapes[sel]=s; drag.moved=true;});
+window.addEventListener('pointerup',()=>{if(!drag)return;if(drag.moved){undo.push(drag.orig);redo=[];save();}drag=null;ch.applyOptions({handleScroll:true});});
+/* ---------- панели ---------- */
+const I=p=>`<svg viewBox="0 0 24 24">${p}</svg>`;
+const icons={cursor:I('<path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>'),trend:I('<path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/>'),ray:I('<path d="M5 19L21 3"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="12" r="2"/>'),
+ hline:I('<path d="M2 12h20"/><circle cx="12" cy="12" r="2"/>'),vline:I('<path d="M12 2v20"/><circle cx="12" cy="12" r="2"/>'),rect:I('<rect x="4" y="6" width="16" height="12"/>'),fib:I('<path d="M3 5h18M3 10h18M3 14h18M3 19h18"/>'),
+ brush:I('<path d="M4 20c2 0 4-1 4-4 2-1 4 0 4 1M11 15l9-11"/>'),text:I('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),measure:I('<path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/>'),
+ zin:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>'),zout:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>'),magnet:I('<path d="M6 3v9a6 6 0 0012 0V3h-4v9a2 2 0 01-4 0V3z"/>'),
+ lock:I('<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 018 0v3"/>'),eye:I('<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>'),trash:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+ menu:I('<path d="M4 7h16M4 12h16M4 17h16"/>'),undo:I('<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>'),redo:I('<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>'),cam:I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),full:I('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>')};
+const names={cursor:'Курсор (Esc)',trend:'Линия тренда (Alt+T)',ray:'Луч',hline:'Горизонтальная линия (Alt+H)',vline:'Вертикальная линия (Alt+V)',rect:'Прямоугольник',fib:'Уровни Фибоначчи (Alt+F)',brush:'Кисть',text:'Заметка',measure:'Линейка (Shift+клик)'};
+const btns=[]; function add(to,html,title,fn,on){const b=document.createElement('button');b.innerHTML=html;b.title=title;b.onclick=e=>{e.stopPropagation();fn(e);sync();};$(to).appendChild(b);btns.push([b,on]);return b;}
+const sep=(to,c='sep')=>{const d=document.createElement(c==='hr'?'hr':'div');if(c!=='hr')d.className=c;$(to).appendChild(d);};
+function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',2600);}
+function setTool(t){tool=t;draft=null;sel=-1;cv.classList.toggle('draw',t!=='cursor'); if(t!=='cursor'){hidden=false; if(!one.includes(t)&&t!=='brush')toast('Нажми на график и тяни, или кликни в двух точках');} sync();}
+Object.keys(names).forEach(k=>add('tools',icons[k],names[k],()=>setTool(k),()=>tool===k));
+sep('tools','hr');
+add('tools',icons.zin,'Приблизить',()=>zoom(.7)); add('tools',icons.zout,'Отдалить',()=>zoom(1.4));
+add('tools',icons.magnet,'Магнит: прилипать к OHLC',()=>S.magnet=!S.magnet,()=>S.magnet);
+add('tools',icons.lock,'Заблокировать рисунки',()=>locked=!locked,()=>locked);
+add('tools',icons.eye,'Скрыть рисунки',()=>hidden=!hidden,()=>hidden);
+add('tools',icons.trash,'Удалить выбранный рисунок или все',remove);
+function remove(){if(!shapes.length)return;commit(); if(sel>=0)shapes.splice(sel,1); else shapes=[]; sel=-1;save();toast('Удалено. Вернуть: Ctrl+Z');}
+function doUndo(){if(!undo.length)return;redo.push(JSON.stringify(shapes));shapes=JSON.parse(undo.pop());sel=-1;save();}
+function doRedo(){if(!redo.length)return;undo.push(JSON.stringify(shapes));shapes=JSON.parse(redo.pop());sel=-1;save();}
+function zoom(k){const r=ch.timeScale().getVisibleLogicalRange();if(!r)return;const w=(r.to-r.from)*k;ch.timeScale().setVisibleLogicalRange({from:r.to-w,to:r.to});}
+add('top',icons.menu,'Меню',()=>pop('menu',6)); sep('top');
+const sl=document.createElement('select'); sl.style.cssText='border:0;background:transparent;color:inherit;font:500 12px system-ui;padding:5px';
+[['candle','Свечи'],['hollow','Полые свечи'],['bar','Бары'],['line','Линия'],['area','Область']].forEach(([v,n])=>sl.add(new Option(n,v))); sl.value=S.type; sl.onchange=()=>{S.type=sl.value;sync();}; $('top').appendChild(sl);
+add('top','ƒx Индикаторы ▾','Индикаторы',()=>pop('inds',150));
+if(D.btc) add('top','⊕ Сравнить с BTC','Наложить BTC в масштабе монеты',()=>S.cmp=!S.cmp,()=>S.cmp);
+const rb=add('top','⏮ Повтор','Повтор истории: прокрутить рынок заново по свечам',()=>{replay===null?startReplay():stopReplay();},()=>replay!==null);
+const pl=add('top','▶','Пуск / пауза',()=>{if(timer){clearInterval(timer);timer=null;pl.textContent='▶';}else play();}), nx=add('top','⏭','Следующая свеча',()=>tick());
+sep('top'); add('top',icons.undo,'Отменить (Ctrl+Z)',doUndo); add('top',icons.redo,'Вернуть (Ctrl+Y)',doRedo);
+sep('top','grow');
+add('top',icons.cam,'Сохранить снимок PNG',snapshot);
+if(document.fullscreenEnabled) add('top',icons.full,'Во весь экран (Shift+F)',full);
+function full(){if(!document.fullscreenEnabled)return;document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+document.addEventListener('fullscreenchange',()=>$('box').style.height=document.fullscreenElement?'100vh':'648px');
+function snapshot(){const a=ch.takeScreenshot(),o=document.createElement('canvas');o.width=a.width;o.height=a.height;const g=o.getContext('2d');g.drawImage(a,0,0);g.drawImage(cv,0,0,cv.width,cv.height,0,0,cv.clientWidth*a.width/$('c').clientWidth,cv.clientHeight*a.height/$('c').clientHeight);
+ const l=document.createElement('a');l.href=o.toDataURL('image/png');l.download=D.sym+'_'+D.iv+'.png';l.click();toast('Снимок сохранён в загрузки');}
+function startReplay(){replay=Math.max(30,Math.floor(N*.6));feed();ch.timeScale().setVisibleLogicalRange({from:replay-90,to:replay+8});toast('Повтор истории: ▶ пуск, ⏭ по одной свече');}
+function stopReplay(){clearInterval(timer);timer=null;pl.textContent='▶';replay=null;feed();range(S.range);}
+function tick(){if(replay===null)return;if(replay>=N){clearInterval(timer);timer=null;pl.textContent='▶';toast('Дошли до конца истории');return;}replay++;feed();}
+function play(){if(replay===null)return;pl.textContent='❚❚';timer=setInterval(tick,450);}
+const RG={'1Д':1,'5Д':5,'1М':30,'3М':91,'6М':182,'YTD':-1,'1Г':365,'3Г':1095,'Всё':0};
+function range(k){const end=D.t[(replay??N)-1];let d=RG[k];if(d===-1)d=(end-Date.UTC(new Date(end*1000).getUTCFullYear(),0,1)/1000)/86400;
+ if(!d||end-d*86400<=D.t[0])ch.timeScale().fitContent();else ch.timeScale().setVisibleRange({from:end-d*86400,to:end});}
+D.ranges.forEach(k=>add('bottom',k,'Показать период',()=>{S.range=k;range(k);},()=>S.range===k));
+sep('bottom','grow'); const clk=document.createElement('span');clk.id='clock';$('bottom').appendChild(clk);
+setInterval(()=>clk.textContent=new Date().toISOString().slice(11,19)+' UTC',1000);
+add('bottom','%','Шкала в процентах',()=>{S.pct=!S.pct;S.log=false;},()=>S.pct); add('bottom','лог','Логарифмическая шкала',()=>{S.log=!S.log;S.pct=false;},()=>S.log);
+add('bottom','авто','Вернуть масштаб (двойной клик по шкале)',()=>{ch.priceScale('right').applyOptions({autoScale:true});range(S.range);});
+function pop(id,x){const p=$(id),o=p.style.display==='block';document.querySelectorAll('.pop').forEach(q=>q.style.display='none');p.style.display=o?'none':'block';p.style.left=x+'px';p.style.top='44px';}
+function check(to,label,k){const l=document.createElement('label');l.innerHTML=label+'<input type="checkbox">';const c=l.querySelector('input');c.checked=S[k];c.onchange=()=>{S[k]=c.checked;sync();};$(to).appendChild(l);}
+[['Скользящие средние MA 7/25/99','ma'],['EMA 20/50','ema'],['Полосы Боллинджера','bb'],['Объём','vol'],['RSI 14','rsi'],['MACD 12/26/9','macd']].forEach(x=>check('inds',...x));
+check('menu','Тёмная тема графика','dark'); check('menu','Сетка','grid'); check('menu','Панель рисования','tools');
+const item=(t,h,fn)=>{const d=document.createElement('div');d.className='it';d.innerHTML=t+`<small>${h}</small>`;d.onclick=fn;$('menu').appendChild(d);};
+item('Во весь экран','Shift+F',full); item('Горячие клавиши','',()=>{alert('Alt+T — линия тренда\nAlt+H — горизонтальная линия\nAlt+V — вертикальная линия\nAlt+F — Фибоначчи\nShift+клик — линейка\nEsc — курсор\nDelete — удалить выбранное\nCtrl+Z / Ctrl+Y — отменить / вернуть\nShift+F — полный экран');});
+item('Очистить все рисунки','',()=>{sel=-1;remove();});
+document.querySelectorAll('.pop').forEach(p=>p.onclick=e=>e.stopPropagation()); document.addEventListener('click',()=>document.querySelectorAll('.pop').forEach(p=>p.style.display='none'));
+$('main').addEventListener('pointerdown',e=>{document.querySelectorAll('.pop').forEach(p=>p.style.display='none'); if(e.shiftKey&&tool==='cursor'){e.stopPropagation();e.preventDefault();setTool('measure');const q=point(e);if(q)draft={type:'measure',a:{t:q.t,p:q.p},b:{t:q.t,p:q.p},px:q.x,py:q.y};}},true);
+document.addEventListener('keydown',e=>{const k=e.code; if(e.altKey&&{KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]){e.preventDefault();setTool({KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]);}
+ else if(k==='Escape')setTool('cursor'); else if((k==='Delete'||k==='Backspace')&&sel>=0){remove();} else if(e.ctrlKey&&k==='KeyZ'){e.preventDefault();doUndo();} else if(e.ctrlKey&&k==='KeyY'){e.preventDefault();doRedo();} else if(e.shiftKey&&k==='KeyF')full(); sync();});
+function sync(){for(const k in main)main[k].applyOptions({visible:k===S.type}); for(const k in ind)lines[k].forEach(s=>s.applyOptions({visible:S[k]})); vol.applyOptions({visible:S.vol}); cmp.applyOptions({visible:S.cmp});
+ $('rsi').style.display=S.rsi?'block':'none'; $('macd').style.display=S.macd?'block':'none'; $('tools').style.display=S.tools?'flex':'none';
+ document.body.classList.toggle('dark',S.dark); const g=S.dark?'#1f2330':'#f3f4f8', bd=S.dark?'#2a2e39':'#eaecf2';
+ [ch,rc,mc].forEach(c=>c.applyOptions({layout:{background:{color:S.dark?'#131722':'#fff'},textColor:S.dark?'#8b91a3':'#6b7385',fontFamily:'Geist, system-ui'},grid:{vertLines:{color:g,visible:S.grid},horzLines:{color:g,visible:S.grid}},rightPriceScale:{borderColor:bd},timeScale:{borderColor:bd}}));
+ ch.priceScale('right').applyOptions({mode:S.log?1:(S.pct?2:0)}); pl.style.display=nx.style.display=replay===null?'none':'inline-flex';
+ btns.forEach(([b,on])=>{if(on)b.classList.toggle('on',!!on());}); legend((replay??N)-1); store.set('vola_chart2',S);}
+feed(); sync(); loop(); requestAnimationFrame(()=>range(S.range));
+})();
+</script></body></html>
+"""
 
 INTERVALS = {"15м": ("15m", 20, None, ["1Д", "1Н", "Всё"], "1Д"), "1ч": ("1h", 120, None, ["1Н", "1М", "3М", "Всё"], "1М"),
-             "4ч": ("1h", 700, "4h", ["1М", "3М", "6М", "1Г", "Всё"], "3М"), "1д": ("1d", 1355, None, ["1М", "3М", "6М", "1Г", "3Г"], "3Г"),
+             "4ч": ("1h", 700, "4h", ["1М", "3М", "6М", "1Г", "Всё"], "3М"), "1д": ("1d", 1355, None, ["5Д", "1М", "3М", "6М", "YTD", "1Г", "3Г"], "3Г"),
              "1н": ("1wk", 2600, None, ["1Г", "3Г", "Всё"], "3Г")}
 
 
@@ -450,7 +667,16 @@ def terminal(t):
             "o": clean(d["Open"]), "h": clean(d["High"]), "l": clean(d["Low"]), "c": clean(c), "v": clean(d["Volume"]),
             "ma7": clean(c.rolling(7).mean()), "ma25": clean(c.rolling(25).mean()), "ma99": clean(c.rolling(99).mean()),
             "rsi": clean(rsi)}
-    st.iframe(TERMINAL.replace("__DATA__", json.dumps(data)), height=552)
+    btc = None
+    if t != "BTC-USD":
+        b = candles("BTC-USD", interval, fetch_days, rule)
+        if b is not None:
+            bi = pd.DatetimeIndex(b["Date"])
+            bi = bi.tz_convert("UTC").tz_localize(None) if bi.tz is not None else bi
+            serie = pd.Series(b["Close"].to_numpy(), index=bi)
+            btc = clean(serie[~serie.index.duplicated()].reindex(when))
+    data["btc"] = btc
+    st.iframe(TERMINAL.replace("__DATA__", json.dumps(data)), height=652)
 
 
 def coin_page():
