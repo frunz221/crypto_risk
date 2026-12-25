@@ -430,7 +430,7 @@ TERMINAL = r"""<!doctype html><html><head><meta charset="utf-8">
 <style>
 *{box-sizing:border-box} body{margin:0;font-family:Geist,system-ui,sans-serif;--bg:#fff;--fg:#1b2233;--mut:#6b7385;--ln:#eaecf2;--hov:#f0f2f8}
 body.dark{--bg:#131722;--fg:#d6d9e0;--mut:#8b91a3;--ln:#2a2e39;--hov:#232734}
-#box{height:648px;display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:var(--bg);color:var(--fg)}
+#box{height:828px;display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:var(--bg);color:var(--fg)}
 .bar{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--ln);flex:none;white-space:nowrap}
 #bottom{border:0;border-top:1px solid var(--ln);overflow-x:auto}
 button{border:0;background:transparent;color:var(--fg);font:500 12px Geist,system-ui;padding:6px 8px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
@@ -442,14 +442,15 @@ button:hover{background:var(--hov)} button.on{background:#e5eaff;color:#3b5bdb} 
 svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #charts{flex:1;display:flex;flex-direction:column;min-width:0}
 #main{flex:1;position:relative;min-height:0} #c,#cv{position:absolute;inset:0} #cv{z-index:3;pointer-events:none;width:100%;height:100%} #cv.draw{pointer-events:auto;cursor:crosshair}
-#rsi,#macd{height:105px;flex:none;border-top:1px solid var(--ln);display:none}
+#rsi,#macd{height:130px;flex:none;border-top:1px solid var(--ln);display:none}
 #legend{position:absolute;left:10px;top:6px;z-index:4;font-size:12px;pointer-events:none;line-height:1.6;font-variant-numeric:tabular-nums}
-.pop{position:absolute;z-index:20;background:var(--bg);border:1px solid var(--ln);border-radius:12px;box-shadow:0 10px 30px rgba(20,30,60,.18);padding:6px;display:none;min-width:220px}
+.pop{position:absolute;z-index:20;color:var(--fg);background:var(--bg);border:1px solid var(--ln);border-radius:12px;box-shadow:0 10px 30px rgba(20,30,60,.18);padding:6px;display:none;min-width:220px}
 .pop label,.pop .it{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:7px 10px;border-radius:8px;font-size:13px;cursor:pointer}
 .pop label:hover,.pop .it:hover{background:var(--hov)} .pop small{color:var(--mut)}
 #toast{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);background:#1b2233;color:#fff;font-size:12px;padding:7px 14px;border-radius:999px;z-index:30;display:none;white-space:nowrap}
 #clock{color:var(--mut);font-size:12px;padding:0 8px;font-variant-numeric:tabular-nums}
 #err{padding:30px;color:#6b7385}
+body.dark select,body.dark select option{background:#131722;color:#d6d9e0}
 </style></head><body>
 <div id="box">
  <div class="bar" id="top"></div>
@@ -594,7 +595,7 @@ sep('top','grow');
 add('top',icons.cam,'Сохранить снимок PNG',snapshot);
 if(document.fullscreenEnabled) add('top',icons.full,'Во весь экран (Shift+F)',full);
 function full(){if(!document.fullscreenEnabled)return;document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
-document.addEventListener('fullscreenchange',()=>$('box').style.height=document.fullscreenElement?'100vh':'648px');
+document.addEventListener('fullscreenchange',()=>$('box').style.height=document.fullscreenElement?'100vh':'828px');
 function snapshot(){const a=ch.takeScreenshot(),o=document.createElement('canvas');o.width=a.width;o.height=a.height;const g=o.getContext('2d');g.drawImage(a,0,0);g.drawImage(cv,0,0,cv.width,cv.height,0,0,cv.clientWidth*a.width/$('c').clientWidth,cv.clientHeight*a.height/$('c').clientHeight);
  const l=document.createElement('a');l.href=o.toDataURL('image/png');l.download=D.sym+'_'+D.iv+'.png';l.click();toast('Снимок сохранён в загрузки');}
 function startReplay(){replay=Math.max(30,Math.floor(N*.6));feed();ch.timeScale().setVisibleLogicalRange({from:replay-90,to:replay+8});toast('Повтор истории: ▶ пуск, ⏭ по одной свече');}
@@ -676,7 +677,40 @@ def terminal(t):
             serie = pd.Series(b["Close"].to_numpy(), index=bi)
             btc = clean(serie[~serie.index.duplicated()].reindex(when))
     data["btc"] = btc
-    st.iframe(TERMINAL.replace("__DATA__", json.dumps(data)), height=652)
+    st.iframe(TERMINAL.replace("__DATA__", json.dumps(data)), height=832)
+
+
+def big_moves(daily):
+    """Дни, когда цена двигалась сильнее всего: ориентир, какие новости искать."""
+    st.markdown("**Самые резкие дни за 3 месяца**")
+    d = daily.tail(120).copy()
+    d["ch"] = d["Close"].pct_change() * 100
+    d["x"] = d["Volume"] / d["Volume"].rolling(30).mean()
+    d = d.tail(90).dropna(subset=["ch"])
+    top = d.loc[d["ch"].abs().sort_values(ascending=False).index[:6]]
+    md = "".join(
+        f'<div class="row"><span>{pd.Timestamp(r.Date):%d.%m.%Y}</span>'
+        f'<span>объём {"—" if pd.isna(r.x) else f"×{r.x:.1f}"} от обычного</span>'
+        f'<b class="{"up" if r.ch >= 0 else "down"}">{r.ch:+.1f}%</b></div>'
+        for r in top.itertuples())
+    st.markdown(md, unsafe_allow_html=True)
+    st.caption("Именно такие дни сильнее всего повышают волатильность. Сопоставь даты с новостями внизу страницы.")
+
+
+NEWS = """<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div>
+<script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-timeline.js" async>
+__CFG__
+</script></div>"""
+
+
+def news_block(sym):
+    st.subheader(f"Новости по {sym}")
+    cfg = {"feedMode": "symbol", "symbol": f"CRYPTO:{sym}USD", "colorTheme": "light", "isTransparent": False,
+           "displayMode": "regular", "width": "100%", "height": 600, "locale": "ru"}
+    st.iframe(NEWS.replace("__CFG__", json.dumps(cfg)), height=610)
+    st.caption(f"Лента TradingView обновляется сама. Она показывает все новости о монете и не отбирает только те, "
+               f"что повлияли на цену. Если лента пуста, открой [новости {sym} на сайте TradingView]"
+               f"(https://www.tradingview.com/symbols/{sym}USD/news/).")
 
 
 def coin_page():
@@ -697,12 +731,14 @@ def coin_page():
     daily = candles(t, "1d", 1355)
     if daily is None:
         daily = saved[saved["Ticker"] == t].drop(columns="Ticker").reset_index(drop=True)
-    left, right = st.columns([3.3, 1.1])
+    terminal(t)
+    left, right = st.columns([1, 1.15])
     with left:
-        terminal(t)
-    with right:
         with st.container(border=True):
             risk_panel(t, daily)
+    with right:
+        with st.container(border=True):
+            big_moves(daily)
     t1, t2, t3 = st.tabs(["История волатильности", "Просадки", "Монеты похожего размера"])
     with t1:
         if t in hist.columns:
@@ -721,6 +757,9 @@ def coin_page():
         st.dataframe(pd.DataFrame({"Монета": df.loc[near, "sym"], "Капитализация": df.loc[near, "market_cap"].map(money),
                                    "Волатильность": (df.loc[near, "volatility"] * 100).round().astype(int).astype(str) + "%",
                                    "Риск": df.loc[near, "risk"]}), hide_index=True)
+
+
+    news_block(r["sym"])
 
 
 # ====================== СРАВНЕНИЕ ======================
