@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import requests
 import yfinance as yf
 
 st.set_page_config(page_title="VOLA · риск криптовалют", page_icon="📈", layout="wide", initial_sidebar_state="auto")
@@ -81,6 +82,17 @@ div[data-testid="stMetric"] { padding:10px 16px; } div[data-testid="stPlotlyChar
 .st-key-page div:has(> button) { flex-wrap:wrap !important; }
 .st-key-page button { border:0 !important; border-bottom:2px solid transparent !important; background:transparent !important; border-radius:0 !important; font-weight:600; }
 .st-key-page button[data-testid$="Active"] { border-bottom-color:#4c6ef5 !important; color:#4c6ef5 !important; }
+.st-key-logo button { border:0 !important; background:transparent !important; padding:0; min-height:0; }
+.st-key-logo button p { font-weight:700; font-size:1.5rem; letter-spacing:-.03em; }
+[class*="st-key-sum_"] button { justify-content:flex-start; border:1px solid #eaecf2; background:#fff; border-radius:12px; padding:.6rem .7rem; }
+[class*="st-key-sum_"] button > div, [class*="st-key-sum_"] button > div > span { justify-content:flex-start !important; width:100%; text-align:left; }
+[class*="st-key-sum_"] button img { height:24px !important; width:24px !important; border-radius:50%; margin-right:8px; }
+[class*="st-key-sum_"] button p { font-size:.82rem; }
+.card { background:#fff; border:1px solid #eaecf2; border-radius:14px; padding:14px 16px; margin-bottom:12px; font-variant-numeric:tabular-nums; }
+.card h4 { margin:0 0 8px; font-size:.95rem; font-weight:600; padding:0; }
+.dom { display:flex; height:9px; border-radius:6px; overflow:hidden; gap:2px; margin:10px 0 2px; }
+.perf { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.perf div { border-radius:9px; padding:7px 4px; text-align:center; font-weight:700; font-size:.84rem; } .perf small { display:block; font-weight:500; color:#5b6377; font-size:.72rem; }
 </style>""", unsafe_allow_html=True)
 
 BASE = Path(__file__).parent
@@ -174,7 +186,12 @@ if "watch" not in ss:
 if "coin" not in ss:
     ss.coin = BY_SYM.get(str(q.get("c", "")), df.index[0])
 if "page" not in ss:
-    ss.page = "Монета" if q.get("c") else "Рынок"
+    ss.page = "Монета" if q.get("c") else None
+
+
+def go_home():
+    ss.page = None
+    st.query_params.pop("c", None)
 
 
 def open_coin(t):
@@ -237,9 +254,9 @@ with st.sidebar:
 
 # ---------- верхнее меню ----------
 a, b, c = st.columns([.8, 4.6, 1.7], vertical_alignment="center")
-a.markdown('<div class="logo">VO<span>LA</span></div>', unsafe_allow_html=True)
+a.button("**VO:blue[LA]**", on_click=go_home, key="logo", help="На главный экран")
 with b:
-    page = st.segmented_control("Раздел", PAGES, key="page", label_visibility="collapsed") or "Рынок"
+    page = st.segmented_control("Раздел", PAGES, key="page", label_visibility="collapsed") or "Главная"
 c.selectbox("Монета", list(df.index), key="coin", on_change=to_coin, label_visibility="collapsed",
             format_func=lambda t: f"{df.loc[t, 'sym']} · {df.loc[t, 'name']}")
 
@@ -424,6 +441,143 @@ def market_page():
     p3.button("Дальше →", on_click=set_page, args=(n + 1,), disabled=n >= pages - 1, key="next", width="stretch")
 
 
+# ====================== ГЛАВНАЯ И ДАННЫЕ COINGECKO ======================
+@st.cache_data(ttl=600, show_spinner=False)
+def cg_get(path, params=()):
+    try:
+        r = requests.get("https://api.coingecko.com/api/v3/" + path, params=dict(params), timeout=15)
+        r.raise_for_status()
+        return r.json()
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def cap_history():
+    """Оценка капитализации выборки: цена за каждый день × сегодняшнее количество монет."""
+    c = None
+    try:
+        d = yf.download(list(df.index), period="5y", interval="1d", auto_adjust=True, progress=False)
+        c = d["Close"].dropna(how="all").tail(1100)
+        if len(c) < 100:
+            c = None
+    except Exception:
+        c = None
+    if c is None:
+        c = saved.pivot(index="Date", columns="Ticker", values="Close")
+    c = c.ffill()
+    full = [t for t in c.columns if pd.notna(c[t].iloc[0])]
+    supply = df.loc[full, "market_cap"] / c[full].iloc[-1]
+    total = (c[full] * supply).sum(axis=1)
+    return [[pd.Timestamp(i).strftime("%Y-%m-%d"), float(v)] for i, v in total.items()], len(full)
+
+
+AREA = r"""<!doctype html><html><head><meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>body{margin:0;font-family:Geist,system-ui}button{border:0;background:transparent;font:500 12px system-ui;padding:5px 10px;border-radius:7px;cursor:pointer;color:#5b6377}
+button:hover{background:#f0f2f8}button.on{background:#e5eaff;color:#3b5bdb}#c{height:350px}</style></head><body><div id="c"></div><div id="r"></div>
+<script>const D=__DATA__;if(window.LightweightCharts){
+const ch=LightweightCharts.createChart(document.getElementById('c'),{autoSize:true,layout:{textColor:'#6b7385'},grid:{vertLines:{visible:false},horzLines:{color:'#f3f4f8'}},rightPriceScale:{borderVisible:false},timeScale:{borderVisible:false}});
+const up=D[D.length-1][1]>=D[0][1];
+const s=ch.addAreaSeries({lineColor:up?'#0ca678':'#f03e5c',topColor:up?'rgba(12,166,120,.28)':'rgba(240,62,92,.28)',bottomColor:'rgba(255,255,255,0)',lineWidth:2,
+priceFormat:{type:'custom',formatter:v=>v>=1e12?(v/1e12).toFixed(2)+' трлн':(v/1e9).toFixed(0)+' млрд'}});
+s.setData(D.map(x=>({time:x[0],value:x[1]})));const n=D.length,bs=[];
+[['1М',30],['3М',91],['1Г',365],['3Г',0]].forEach(([l,d])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{bs.forEach(z=>z.classList.remove('on'));b.classList.add('on');if(d&&n>d)ch.timeScale().setVisibleLogicalRange({from:n-d,to:n-1});else ch.timeScale().fitContent();};document.getElementById('r').appendChild(b);bs.push(b);});
+requestAnimationFrame(()=>bs[3].click());}</script></body></html>"""
+
+
+def home_page():
+    st.markdown("<h2 style='text-align:center;margin:0'>Обзор крипторынка</h2>", unsafe_allow_html=True)
+    st.markdown("#### Сводка рынка")
+    top = [t for t in ["BTC-USD", "ETH-USD", "BNB-USD", "XRP-USD", "SOL-USD", "TRX-USD"] if t in df.index]
+    for col, t in zip(st.columns(max(len(top), 1)), top):
+        ch = change(t)
+        logo = f'![]({df.loc[t, "image"]}) ' if has_logo(t) else ""
+        tail = "" if pd.isna(ch) else f' :{"green" if ch >= 0 else "red"}[{ch:+.2f}%]'
+        col.button(f'{logo}**{df.loc[t, "name"]}**  \n{price(last(t))}{tail}', key=f"sum_{t}", on_click=open_coin, args=(t,), width="stretch")
+    glob = (cg_get("global") or {}).get("data")
+    series, n = cap_history()
+    left, right = st.columns([2.15, 1])
+    with left, st.container(border=True):
+        if glob:
+            total, vol = glob["total_market_cap"]["usd"], glob["total_volume"]["usd"]
+            chg, note = glob["market_cap_change_percentage_24h_usd"], "весь рынок, CoinGecko"
+        else:
+            total, vol = series[-1][1], float(sum(np.nan_to_num(vol24(t)) for t in df.index))
+            chg, note = (series[-1][1] / series[-2][1] - 1) * 100, "только монеты выборки"
+        st.markdown(f"**Общая капитализация крипторынка**  \n<span class='big'>&#36;{money(total)}</span> {pct(chg)}"
+                    f" &nbsp; <span style='color:{MUTED}'>объём 24ч: &#36;{money(vol)} · {note}</span>", unsafe_allow_html=True)
+        st.iframe(AREA.replace("__DATA__", json.dumps(series)), height=390)
+        st.caption(f"График: оценка по {n} крупнейшим монетам выборки при сегодняшнем количестве монет, "
+                   "поэтому он отличается от цифры по всему рынку.")
+    with right:
+        stables = cg_get("coins/markets", (("vs_currency", "usd"), ("category", "stablecoins"), ("per_page", 100), ("page", 1)))
+        if stables:
+            cap = sum(x.get("market_cap") or 0 for x in stables)
+            diff = sum(x.get("market_cap_change_24h") or 0 for x in stables)
+            rows = "".join(f'<div class="row"><span>{str(x["symbol"]).upper()}</span><b>&#36;{money(x.get("market_cap") or 0)}</b></div>' for x in stables[:3])
+            body = f'<span class="big" style="font-size:1.6rem">&#36;{money(cap)}</span> {pct(diff / (cap - diff) * 100) if cap > diff else ""}{rows}'
+        else:
+            body = '<span style="color:#6b7385">CoinGecko сейчас не отвечает.</span>'
+        st.markdown(f'<div class="card"><h4>Капитализация стейблкоинов</h4>{body}</div>', unsafe_allow_html=True)
+        if glob:
+            btc, eth, scope = glob["market_cap_percentage"]["btc"], glob["market_cap_percentage"]["eth"], "весь рынок"
+        else:
+            share = df["market_cap"] / df["market_cap"].sum() * 100
+            btc, eth, scope = float(share.get("BTC-USD", 0)), float(share.get("ETH-USD", 0)), "выборка"
+        parts = [("Bitcoin", btc, "#4c6ef5"), ("Ethereum", eth, "#0ca678"), ("Остальные", 100 - btc - eth, "#f03e5c")]
+        legend = "".join(f'<div><span style="color:{c}">●</span> {name}<br><b>{v:.2f}%</b></div>' for name, v, c in parts)
+        bar = "".join(f'<div style="width:{v}%;background:{c}"></div>' for _, v, c in parts)
+        st.markdown(f'<div class="card"><h4>Доминирование биткоина <small style="color:#8b92a3">{scope}</small></h4>'
+                    f'<div style="display:flex;justify-content:space-between;font-size:.84rem">{legend}</div><div class="dom">{bar}</div></div>', unsafe_allow_html=True)
+        rows = ""
+        for t in ("BTC-USD", "ETH-USD"):
+            if t in hist.columns:
+                h = hist[t].dropna() * 100
+                d = h.iloc[-1] - h.iloc[-2]
+                rows += (f'<div class="row"><span><b style="color:#1b2233">{df.loc[t, "name"]}</b></span>'
+                         f'<b>{h.iloc[-1]:.1f}% <span class="{"up" if d < 0 else "down"}">{d:+.1f} п.п.</span></b></div>')
+        st.markdown(f'<div class="card"><h4>Волатильность за 30 дней</h4>{rows}<div style="color:#8b92a3;font-size:.75rem;margin-top:6px">'
+                    f'Фактическая, в годовом выражении, на {M["period_end"]}. Это не подразумеваемая волатильность из опционов.</div></div>', unsafe_allow_html=True)
+
+
+def coin_info(t):
+    r = df.loc[t]
+    rows = cg_get("coins/markets", (("vs_currency", "usd"), ("per_page", 250), ("page", 1))) or []
+    x = next((c for c in rows if c.get("symbol") == str(r["sym"]).lower()), {})
+    cap = x.get("market_cap") or r["market_cap"]
+    vol = x.get("total_volume") or vol24(t)
+    series = volume[t].dropna() if t in volume.columns else pd.Series(dtype=float)
+    ratio = series.iloc[-1] / series.tail(30).mean() if len(series) > 5 else np.nan
+    num = lambda v, pre="$": "—" if v is None or pd.isna(v) or v == 0 else f"{pre}{money(v)}"
+    cost = lambda v: "—" if not v else "$" + price(v)
+    stats = [("Объём 24ч", num(vol)), ("К среднему за 30 дней", "—" if pd.isna(ratio) else f"×{ratio:.1f}"),
+             ("Капитализация", num(cap)), ("Полностью разводнённая", num(x.get("fully_diluted_valuation"))),
+             ("Объём / капитализация", "—" if not cap or pd.isna(vol) else f"{vol / cap:.4f}"),
+             ("Монет в обращении", num(x.get("circulating_supply"), "")), ("Максимум монет", num(x.get("max_supply"), "")),
+             ("Максимум за 24ч", cost(x.get("high_24h"))), ("Минимум за 24ч", cost(x.get("low_24h"))),
+             ("Исторический максимум", cost(x.get("ath"))),
+             ("От максимума", "—" if x.get("ath_change_percentage") is None else f"{x['ath_change_percentage']:.1f}%")]
+    body = "".join(f'<div class="row"><span>{a}</span><b>{b.replace("$", "&#36;")}</b></div>' for a, b in stats)
+    note = "" if x else '<div style="color:#8b92a3;font-size:.75rem;margin-top:6px">CoinGecko сейчас не отвечает, часть полей пустая.</div>'
+    st.markdown(f'<div class="card"><h4>Ключевые показатели</h4>{body}{note}</div>', unsafe_allow_html=True)
+
+
+def performance(daily):
+    c, when = daily["Close"], pd.DatetimeIndex(daily["Date"])
+    cells = ""
+    for name, days in (("1 нед", 7), ("1 мес", 30), ("3 мес", 91), ("6 мес", 182), ("С 1 янв", 0), ("1 год", 365)):
+        start = pd.Timestamp(year=when[-1].year, month=1, day=1, tz=when.tz) if days == 0 else when[-1] - pd.Timedelta(days=days)
+        before = c[when <= start]
+        if len(before):
+            v = (c.iloc[-1] / before.iloc[-1] - 1) * 100
+            col = UP if v >= 0 else DOWN
+            cells += f'<div style="background:{col}1c;color:{col}">{v:+.2f}%<small>{name}</small></div>'
+        else:
+            cells += f'<div style="background:#f3f4f8">—<small>{name}</small></div>'
+    st.markdown(f'<div class="card"><h4>Доходность</h4><div class="perf">{cells}</div></div>', unsafe_allow_html=True)
+
+
 # ====================== МОНЕТА ======================
 TERMINAL = r"""<!doctype html><html><head><meta charset="utf-8">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
@@ -450,21 +604,27 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 #toast{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);background:#1b2233;color:#fff;font-size:12px;padding:7px 14px;border-radius:999px;z-index:30;display:none;white-space:nowrap}
 #clock{color:var(--mut);font-size:12px;padding:0 8px;font-variant-numeric:tabular-nums}
 #err{padding:30px;color:#6b7385}
+.pop{max-height:600px;overflow-y:auto} .pop .hd{padding:6px 10px 2px;color:var(--mut);font-size:11px} .pop hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
+.pop .it span.ck{display:inline-block;width:18px} .pop .it b{font-weight:500;flex:1;display:flex;align-items:center;gap:8px}
+#plus{position:absolute;z-index:6;width:19px;height:19px;padding:0;justify-content:center;border-radius:5px;background:#2962ff;color:#fff;display:none;font-size:15px}
+#float{position:absolute;z-index:8;top:8px;left:50%;transform:translateX(-50%);display:none;gap:3px;align-items:center;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:3px 6px;box-shadow:0 6px 18px rgba(20,30,60,.18)}
+#float i{width:16px;height:16px;border-radius:50%;cursor:pointer;display:inline-block;margin:0 2px}
+.pop input[type=color]{width:34px;height:22px;border:0;background:none;padding:0}
 body.dark select,body.dark select option{background:#131722;color:#d6d9e0}
 </style></head><body>
 <div id="box">
  <div class="bar" id="top"></div>
- <div id="mid"><div id="tools"></div><div id="charts"><div id="main"><div id="c"></div><canvas id="cv"></canvas><div id="legend"></div><div id="toast"></div></div><div id="rsi"></div><div id="macd"></div></div></div>
+ <div id="mid"><div id="tools"></div><div id="charts"><div id="main"><div id="c"></div><canvas id="cv"></canvas><div id="legend"></div><div id="toast"></div><button id="plus" title="Добавить уровень по этой цене">+</button><div id="float"></div></div><div id="rsi"></div><div id="macd"></div></div></div>
  <div class="bar" id="bottom"></div>
 </div>
-<div class="pop" id="menu"></div><div class="pop" id="inds"></div>
+<div class="pop" id="menu"></div><div class="pop" id="inds"></div><div class="pop" id="fly"></div><div class="pop" id="scale"></div><div class="pop" id="more"></div>
 <script>
 const D = __DATA__;
 (function(){
 if(!window.LightweightCharts){document.getElementById('box').innerHTML='<div id="err">Библиотека графика не загрузилась. Проверь интернет и обнови страницу.</div>';return;}
 const $=id=>document.getElementById(id), N=D.t.length, UP='#0ca678', DN='#f03e5c';
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let S=Object.assign({type:'candle',ma:true,ema:false,bb:false,vol:true,rsi:false,macd:false,cmp:false,log:false,pct:false,dark:false,grid:true,tools:true,magnet:false},store.get('vola_chart2',{}));
+let S=Object.assign({type:'candle',ma:true,ema:false,bb:false,vol:true,rsi:false,macd:false,cmp:false,mode:0,invert:false,left:false,only:false,lastLabel:true,indLabels:false,prevClose:false,hiLo:false,priceLine:true,plus:true,mark:false,up:'#0ca678',down:'#f03e5c',dark:false,grid:true,tools:true,magnet:false},store.get('vola_chart2',{}));
 S.range=D.range;
 const key='vola_draw_'+D.sym; let shapes=store.get(key,[]), undo=[], redo=[], tool='cursor', draft=null, sel=-1, drag=null, hidden=false, locked=false, replay=null, timer=null;
 const ch=LightweightCharts.createChart($('c'),{autoSize:true,crosshair:{mode:0},rightPriceScale:{minimumWidth:76},timeScale:{timeVisible:D.intraday,rightOffset:6}});
@@ -514,65 +674,92 @@ const cv=$('cv'), cx=cv.getContext('2d'), step=N>1?D.t[N-1]-D.t[N-2]:86400;
 const L2t=L=>{const i=Math.max(0,Math.min(N-1,Math.floor(L))), j=Math.min(N-1,i+1); return L<0||L>=N-1 ? (L<0?D.t[0]+L*step:D.t[N-1]+(L-(N-1))*step) : D.t[i]+(D.t[j]-D.t[i])*(L-i);};
 const t2L=t=>{if(t<=D.t[0])return(t-D.t[0])/step; if(t>=D.t[N-1])return N-1+(t-D.t[N-1])/step; let a=0,b=N-1; while(b-a>1){const m=(a+b)>>1; D.t[m]<=t?a=m:b=m;} return a+(t-D.t[a])/(D.t[b]-D.t[a]);};
 const act=()=>main[S.type];
-const X=t=>ch.timeScale().logicalToCoordinate(t2L(t)), Y=p=>act().priceToCoordinate(p);
-function point(e){const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let L=ch.timeScale().coordinateToLogical(x), p=act().coordinateToPrice(y);
+const side=()=>S.left?'left':'right', sw=k=>{try{return ch.priceScale(k).width()}catch(_){return 0}}, off=()=>S.left?sw('left'):0;
+const X=t=>{const v=ch.timeScale().logicalToCoordinate(t2L(t));return v===null?null:v+off();}, Y=p=>act().priceToCoordinate(p);
+function point(e){const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let L=ch.timeScale().coordinateToLogical(x-off()), p=act().coordinateToPrice(y);
  if(L===null||p===null) return null;
  if(S.magnet){const i=Math.max(0,Math.min(N-1,Math.round(L))); L=i; p=[D.o[i],D.h[i],D.l[i],D.c[i]].reduce((a,b)=>Math.abs(b-p)<Math.abs(a-p)?b:a);}
  return {t:L2t(L),p,x,y};}
 const save=()=>store.set(key,shapes);
 function commit(){undo.push(JSON.stringify(shapes)); if(undo.length>60)undo.shift(); redo=[];}
 const FIB=[0,.236,.382,.5,.618,.786,1];
-function paint(s,selected){const a=s.a,b=s.b||s.a, x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p); if(x1===null||y1===null||x2===null||y2===null)return;
- const W=cv.clientWidth,H=cv.clientHeight, col=s.type==='measure'?(b.p>=a.p?UP:DN):'#2962ff';
- cx.strokeStyle=col; cx.fillStyle=col; cx.lineWidth=selected?2.5:1.5; cx.font='11px system-ui'; cx.setLineDash([]); cx.beginPath();
- if(s.type==='trend'){cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();}
- else if(s.type==='ray'){const k=4000/(Math.hypot(x2-x1,y2-y1)||1);cx.moveTo(x1,y1);cx.lineTo(x1+(x2-x1)*k,y1+(y2-y1)*k);cx.stroke();}
- else if(s.type==='hline'){cx.moveTo(0,y1);cx.lineTo(W,y1);cx.stroke();cx.fillText(f(a.p),6,y1-4);}
- else if(s.type==='vline'){cx.moveTo(x1,0);cx.lineTo(x1,H);cx.stroke();}
- else if(s.type==='rect'){cx.globalAlpha=.12;cx.fillRect(x1,y1,x2-x1,y2-y1);cx.globalAlpha=1;cx.strokeRect(x1,y1,x2-x1,y2-y1);}
- else if(s.type==='fib'){FIB.forEach(l=>{const p=b.p+(a.p-b.p)*l,y=Y(p);cx.beginPath();cx.moveTo(Math.min(x1,x2),y);cx.lineTo(Math.max(x1,x2),y);cx.stroke();cx.fillText(`${(l*100).toFixed(1)}%  ${f(p)}`,Math.min(x1,x2)+4,y-3);});cx.setLineDash([4,4]);cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();}
- else if(s.type==='brush'){s.pts.forEach((q,i)=>{const x=X(q.t),y=Y(q.p);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();}
- else if(s.type==='text'){cx.font='600 13px system-ui';cx.fillText(s.text,x1,y1);}
- else if(s.type==='measure'){cx.globalAlpha=.13;cx.fillRect(x1,y1,x2-x1,y2-y1);cx.globalAlpha=1;cx.moveTo((x1+x2)/2,y1);cx.lineTo((x1+x2)/2,y2);cx.moveTo(x1,(y1+y2)/2);cx.lineTo(x2,(y1+y2)/2);cx.stroke();
-   const t=`${b.p>=a.p?'+':''}${f(b.p-a.p)} (${((b.p/a.p-1)*100).toFixed(2)}%) · ${Math.round(t2L(b.t)-t2L(a.t))} свечей · ${((b.t-a.t)/86400).toFixed(D.intraday?1:0)} дн.`;
-   const w=cx.measureText(t).width+14, tx=Math.max(4,Math.min(W-w-4,(x1+x2)/2-w/2)), ty=Math.max(4,Math.min(H-24,Math.max(y1,y2)+8));cx.fillRect(tx,ty,w,20);cx.fillStyle='#fff';cx.fillText(t,tx+7,ty+14);}
- if(selected){cx.fillStyle='#fff';[[x1,y1],[x2,y2]].forEach(([x,y])=>{cx.beginPath();cx.arc(x,y,4,0,7);cx.fill();cx.stroke();});}}
+const lab=(txt,x,y,bg)=>{const w=cx.measureText(txt).width+12;cx.save();cx.fillStyle=bg;cx.fillRect(x,y-14,w,19);cx.fillStyle='#fff';cx.fillText(txt,x+6,y);cx.restore();};
+const line=(a,b,c,d)=>{cx.beginPath();cx.moveTo(a,b);cx.lineTo(c,d);cx.stroke();};
+function handles(s){return ['a','b','c'].filter(k=>s[k]).map(k=>({k,x:X(s[k].t),y:Y(s[k].p)}));}
+function paint(s,selected){const a=s.a,b=s.b||s.a,c=s.c, x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p); if(x1===null||y1===null||x2===null||y2===null)return;
+ const x3=c?X(c.t):0, y3=c?Y(c.p):0, W=cv.clientWidth,H=cv.clientHeight, col=s.color||(s.type==='measure'||s.type==='prange'?(b.p>=a.p?UP:DN):'#2962ff');
+ cx.strokeStyle=col; cx.fillStyle=col; cx.lineWidth=(s.w||1.5)+(selected?.7:0); cx.font='11px system-ui'; cx.setLineDash([]); const far=4000/(Math.hypot(x2-x1,y2-y1)||1), t=s.type;
+ const area=al=>{cx.save();cx.globalAlpha=al;cx.fillRect(x1,y1,x2-x1,y2-y1);cx.restore();};
+ if(t==='trend')line(x1,y1,x2,y2);
+ else if(t==='ray')line(x1,y1,x1+(x2-x1)*far,y1+(y2-y1)*far);
+ else if(t==='ext')line(x1-(x2-x1)*far,y1-(y2-y1)*far,x1+(x2-x1)*far,y1+(y2-y1)*far);
+ else if(t==='arrow'){line(x1,y1,x2,y2);const g=Math.atan2(y2-y1,x2-x1);cx.beginPath();cx.moveTo(x2,y2);cx.lineTo(x2-12*Math.cos(g-.45),y2-12*Math.sin(g-.45));cx.lineTo(x2-12*Math.cos(g+.45),y2-12*Math.sin(g+.45));cx.fill();}
+ else if(t==='hline'){line(0,y1,W,y1);cx.fillText(f(a.p),off()+6,y1-4);}
+ else if(t==='hray'){line(x1,y1,W,y1);cx.fillText(f(a.p),x1+6,y1-4);}
+ else if(t==='vline')line(x1,0,x1,H);
+ else if(t==='cross'){line(0,y1,W,y1);line(x1,0,x1,H);}
+ else if(t==='channel'){line(x1,y1,x2,y2);if(c){const d=y3-(y1+(y2-y1)*((x3-x1)/((x2-x1)||1)));line(x1,y1+d,x2,y2+d);cx.save();cx.globalAlpha=.1;cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.lineTo(x2,y2+d);cx.lineTo(x1,y1+d);cx.fill();cx.restore();cx.setLineDash([4,4]);line(x1,y1+d/2,x2,y2+d/2);}}
+ else if(t==='rect'){area(.12);cx.strokeRect(x1,y1,x2-x1,y2-y1);}
+ else if(t==='ellipse'){cx.beginPath();cx.ellipse((x1+x2)/2,(y1+y2)/2,Math.abs(x2-x1)/2,Math.abs(y2-y1)/2,0,0,7);cx.save();cx.globalAlpha=.12;cx.fill();cx.restore();cx.stroke();}
+ else if(t==='fib'){FIB.forEach(l=>{const p=b.p+(a.p-b.p)*l,y=Y(p);line(Math.min(x1,x2),y,Math.max(x1,x2),y);cx.fillText(`${(l*100).toFixed(1)}%  ${f(p)}`,Math.min(x1,x2)+4,y-3);});cx.setLineDash([4,4]);line(x1,y1,x2,y2);}
+ else if(t==='fibext'){cx.setLineDash([4,4]);line(x1,y1,x2,y2);if(c){line(x2,y2,x3,y3);cx.setLineDash([]);[0,.618,1,1.272,1.618,2.618].forEach(l=>{const p=c.p+(b.p-a.p)*l,y=Y(p);line(x3,y,x3+160,y);cx.fillText(`${l}  ${f(p)}`,x3+4,y-3);});}}
+ else if(t==='brush'||t==='path'){cx.beginPath();s.pts.forEach((q,i)=>{const x=X(q.t),y=Y(q.p);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();if(t==='path')s.pts.forEach(q=>{cx.beginPath();cx.arc(X(q.t),Y(q.p),3,0,7);cx.fill();});}
+ else if(t==='text'){cx.font='600 13px system-ui';cx.fillText(s.text,x1,y1);}
+ else if(t==='flag'){line(x1,y1,x1,y1-26);cx.beginPath();cx.moveTo(x1,y1-26);cx.lineTo(x1+17,y1-20);cx.lineTo(x1,y1-14);cx.fill();}
+ else if(t==='markup'||t==='markdn'){const d=t==='markup'?1:-1;cx.fillStyle=s.color||(d>0?UP:DN);cx.beginPath();cx.moveTo(x1,y1);[[-7,10],[-3,10],[-3,20],[3,20],[3,10],[7,10]].forEach(([u,v])=>cx.lineTo(x1+u,y1+v*d));cx.fill();}
+ else if(t==='long'||t==='short'){const stop=c?c.p:a.p-(b.p-a.p)/2,ys=Y(stop),l=Math.min(x1,x2),w=Math.max(70,Math.abs(x2-x1));cx.save();cx.globalAlpha=.18;cx.fillStyle=UP;cx.fillRect(l,y1,w,y2-y1);cx.fillStyle=DN;cx.fillRect(l,y1,w,ys-y1);cx.restore();cx.strokeStyle='#6b7385';line(l,y1,l+w,y1);
+   const rr=Math.abs(b.p-a.p)/(Math.abs(a.p-stop)||1),pc=p=>((p/a.p-1)*100).toFixed(2)+'%';lab(`Цель ${f(b.p)} (${pc(b.p)})`,l,y2+(t==='long'?-4:18),UP);lab(`Стоп ${f(stop)} (${pc(stop)})`,l,ys+(t==='long'?18:-4),DN);lab(`Вход ${f(a.p)} · прибыль/риск ${rr.toFixed(2)}`,l,y1+5,'#4b5563');}
+ else if(t==='prange'){area(.12);line((x1+x2)/2,y1,(x1+x2)/2,y2);line(x1,y1,x2,y1);line(x1,y2,x2,y2);lab(`${f(b.p-a.p)} (${((b.p/a.p-1)*100).toFixed(2)}%)`,Math.min(x1,x2),y2-4,col);}
+ else if(t==='drange'){cx.save();cx.globalAlpha=.1;cx.fillRect(x1,0,x2-x1,H);cx.restore();line(x1,0,x1,H);line(x2,0,x2,H);line(x1,(y1+y2)/2,x2,(y1+y2)/2);lab(`${Math.round(t2L(b.t)-t2L(a.t))} свечей · ${((b.t-a.t)/86400).toFixed(D.intraday?1:0)} дн.`,Math.min(x1,x2)+4,(y1+y2)/2-8,col);}
+ else if(t==='measure'){area(.13);line((x1+x2)/2,y1,(x1+x2)/2,y2);line(x1,(y1+y2)/2,x2,(y1+y2)/2);lab(`${b.p>=a.p?'+':''}${f(b.p-a.p)} (${((b.p/a.p-1)*100).toFixed(2)}%) · ${Math.round(t2L(b.t)-t2L(a.t))} свечей`,Math.max(4,Math.min(W-240,(x1+x2)/2-90)),Math.max(20,Math.min(H-24,Math.max(y1,y2)+22)),col);}
+ if(selected){cx.fillStyle='#fff';cx.strokeStyle='#2962ff';cx.lineWidth=1.5;cx.setLineDash([]);handles(s).forEach(h=>{cx.beginPath();cx.arc(h.x,h.y,4.5,0,7);cx.fill();cx.stroke();});}}
 function loop(){const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1; if(cv.width!==W*r||cv.height!==H*r){cv.width=W*r;cv.height=H*r;}
- cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H); cx.save();cx.beginPath();cx.rect(0,0,W-ch.priceScale('right').width(),H-ch.timeScale().height());cx.clip();
- if(!hidden){shapes.forEach((s,i)=>paint(s,i===sel)); if(draft)paint(draft,false);} cx.restore(); requestAnimationFrame(loop);}
+ cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H); cx.save();cx.beginPath();cx.rect(off(),0,W-off()-(S.left?0:sw('right')),H-ch.timeScale().height());cx.clip();
+ if(!hidden){shapes.forEach((s,i)=>paint(s,i===sel)); if(draft)paint(draft,false);} cx.restore(); floatBar(); requestAnimationFrame(loop);}
 const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,k=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(px-ax-k*dx,py-ay-k*dy);};
-function hit(x,y){for(let i=shapes.length-1;i>=0;i--){const s=shapes[i],a=s.a,b=s.b||s.a,x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p);
- if(s.type==='hline'){if(Math.abs(y-y1)<6)return i;} else if(s.type==='vline'){if(Math.abs(x-x1)<6)return i;}
- else if(s.type==='trend'){if(segd(x,y,x1,y1,x2,y2)<6)return i;} else if(s.type==='ray'){const k=4000/(Math.hypot(x2-x1,y2-y1)||1);if(segd(x,y,x1,y1,x1+(x2-x1)*k,y1+(y2-y1)*k)<6)return i;}
- else if(s.type==='brush'){if(s.pts.some(q=>Math.hypot(x-X(q.t),y-Y(q.p))<8))return i;} else if(s.type==='text'){if(x>x1-4&&x<x1+s.text.length*8+4&&y>y1-16&&y<y1+4)return i;}
+function hit(x,y){const near=(s)=>handles(s).some(h=>Math.hypot(x-h.x,y-h.y)<8);
+for(let i=shapes.length-1;i>=0;i--){const s=shapes[i],a=s.a,b=s.b||s.a,x1=X(a.t),y1=Y(a.p),x2=X(b.t),y2=Y(b.p);
+ if(near(s))return i; if(s.type==='hline'||s.type==='hray'){if(Math.abs(y-y1)<6&&(s.type==='hline'||x>x1-4))return i;} else if(s.type==='cross'){if(Math.abs(y-y1)<6||Math.abs(x-x1)<6)return i;} else if(s.type==='vline'){if(Math.abs(x-x1)<6)return i;}
+ else if(['trend','arrow','channel','ext','fibext'].includes(s.type)){if(segd(x,y,x1,y1,x2,y2)<6)return i;} else if(s.type==='ray'){const k=4000/(Math.hypot(x2-x1,y2-y1)||1);if(segd(x,y,x1,y1,x1+(x2-x1)*k,y1+(y2-y1)*k)<6)return i;}
+ else if(s.type==='brush'||s.type==='path'){if(s.pts.some(q=>Math.hypot(x-X(q.t),y-Y(q.p))<8))return i;} else if(['flag','markup','markdn'].includes(s.type)){if(Math.abs(x-x1)<12&&Math.abs(y-y1)<28)return i;} else if(s.type==='drange'){if(Math.abs(x-x1)<6||Math.abs(x-x2)<6)return i;} else if(s.type==='text'){if(x>x1-4&&x<x1+s.text.length*8+4&&y>y1-16&&y<y1+4)return i;}
  else if(x>=Math.min(x1,x2)-4&&x<=Math.max(x1,x2)+4&&y>=Math.min(y1,y2)-4&&y<=Math.max(y1,y2)+4)return i;} return -1;}
-const one=['hline','vline','text'];
-cv.addEventListener('pointerdown',e=>{const q=point(e); if(!q)return; const a={t:q.t,p:q.p};
- if(one.includes(tool)){const s={type:tool,a}; if(tool==='text'){const v=prompt('Текст заметки'); if(!v){setTool('cursor');return;} s.text=v;} commit();shapes.push(s);save();setTool('cursor');return;}
+const one=['hline','hray','vline','cross','text','flag','markup','markdn'], three=['channel','fibext'];
+function place(s){commit();shapes.push(s);save();sel=shapes.length-1;setTool('cursor',true);}
+cv.addEventListener('pointerdown',e=>{if(e.button)return;const q=point(e); if(!q)return; const a={t:q.t,p:q.p};
+ if(tool==='eraser'){const i=hit(q.x,q.y);if(i>=0){commit();shapes.splice(i,1);save();}return;}
+ if(one.includes(tool)){const s={type:tool,a}; if(tool==='text'){const v=prompt('Текст заметки'); if(!v){setTool('cursor');return;} s.text=v;} place(s);return;}
  if(tool==='brush'){draft={type:'brush',a,pts:[a]};cv.setPointerCapture(e.pointerId);return;}
- if(!draft){draft={type:tool,a,b:a,px:q.x,py:q.y};cv.setPointerCapture(e.pointerId);} else finish(a);});
-cv.addEventListener('pointermove',e=>{if(!draft)return;const q=point(e);if(!q)return; if(draft.type==='brush')draft.pts.push({t:q.t,p:q.p}); else draft.b={t:q.t,p:q.p};});
-cv.addEventListener('pointerup',e=>{if(!draft)return;const q=point(e); if(draft.type==='brush'){finish(draft.pts[draft.pts.length-1]);} else if(q&&Math.hypot(q.x-draft.px,q.y-draft.py)>8) finish({t:q.t,p:q.p});});
-function finish(b){const s=draft;draft=null;delete s.px;delete s.py;s.b=b; if(s.type==='measure'){commit();shapes=shapes.filter(z=>z.type!=='measure');} else commit(); shapes.push(s);save();setTool('cursor');}
+ if(tool==='path'){if(!draft)draft={type:'path',a,pts:[a,a]};else draft.pts.push(a);return;}
+ if(!draft){draft={type:tool,a,b:a,px:q.x,py:q.y,stage:2};cv.setPointerCapture(e.pointerId);} else if(draft.stage===3){draft.c=a;finish();} else second(a);});
+cv.addEventListener('pointermove',e=>{if(!draft)return;const q=point(e);if(!q)return;const a={t:q.t,p:q.p}; if(draft.type==='brush')draft.pts.push(a); else if(draft.type==='path')draft.pts[draft.pts.length-1]=a; else if(draft.stage===3)draft.c=a; else draft.b=a;});
+cv.addEventListener('pointerup',e=>{if(!draft||draft.type==='path')return;if(draft.type==='brush'){finish();return;}const q=point(e); if(draft.stage===2&&q&&Math.hypot(q.x-draft.px,q.y-draft.py)>8)second({t:q.t,p:q.p});});
+cv.addEventListener('dblclick',()=>{if(draft&&draft.type==='path'){draft.pts.splice(-2);finish();}});
+function second(b){draft.b=b; if(three.includes(draft.type)){draft.stage=3;draft.c=b;toast('Теперь кликни, чтобы задать третью точку');return;} if(draft.type==='long'||draft.type==='short'){const up=draft.type==='long',d=Math.abs(b.p-draft.a.p)||draft.a.p*.05;draft.b={t:b.t,p:draft.a.p+(up?d:-d)};draft.c={t:b.t,p:draft.a.p+(up?-d/2:d/2)};} finish();}
+function finish(){const s=draft;draft=null;delete s.px;delete s.py;delete s.stage; if(s.type==='measure')shapes=shapes.filter(z=>z.type!=='measure'); place(s);}
 $('main').addEventListener('pointerdown',e=>{if(tool!=='cursor'||hidden)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;sel=hit(x,y);
- if(sel>=0&&!locked){e.stopPropagation();e.preventDefault();const q=point(e);drag={q,orig:JSON.stringify(shapes),moved:false};ch.applyOptions({handleScroll:false});}},true);
+ if(sel>=0&&!locked){e.stopPropagation();e.preventDefault();const q=point(e);const h=handles(shapes[sel]).find(h=>Math.hypot(x-h.x,y-h.y)<8);drag={q,h:h&&h.k,orig:JSON.stringify(shapes),moved:false};ch.applyOptions({handleScroll:false});}},true);
 window.addEventListener('pointermove',e=>{if(!drag)return;const q=point(e);if(!q)return;const dt=q.t-drag.q.t,dp=q.p-drag.q.p,s=JSON.parse(drag.orig)[sel];
- const mv=z=>({t:z.t+dt,p:z.p+dp}); s.a=mv(s.a); if(s.b)s.b=mv(s.b); if(s.pts)s.pts=s.pts.map(mv); shapes[sel]=s; drag.moved=true;});
+ const mv=z=>({t:z.t+dt,p:z.p+dp}); if(drag.h){s[drag.h]={t:q.t,p:q.p};}else{s.a=mv(s.a); if(s.b)s.b=mv(s.b); if(s.c)s.c=mv(s.c); if(s.pts)s.pts=s.pts.map(mv);} shapes[sel]=s; drag.moved=true;});
 window.addEventListener('pointerup',()=>{if(!drag)return;if(drag.moved){undo.push(drag.orig);redo=[];save();}drag=null;ch.applyOptions({handleScroll:true});});
 /* ---------- панели ---------- */
 const I=p=>`<svg viewBox="0 0 24 24">${p}</svg>`;
 const icons={cursor:I('<path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>'),trend:I('<path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/>'),ray:I('<path d="M5 19L21 3"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="12" r="2"/>'),
  hline:I('<path d="M2 12h20"/><circle cx="12" cy="12" r="2"/>'),vline:I('<path d="M12 2v20"/><circle cx="12" cy="12" r="2"/>'),rect:I('<rect x="4" y="6" width="16" height="12"/>'),fib:I('<path d="M3 5h18M3 10h18M3 14h18M3 19h18"/>'),
  brush:I('<path d="M4 20c2 0 4-1 4-4 2-1 4 0 4 1M11 15l9-11"/>'),text:I('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),measure:I('<path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/>'),
- zin:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>'),zout:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>'),magnet:I('<path d="M6 3v9a6 6 0 0012 0V3h-4v9a2 2 0 01-4 0V3z"/>'),
+ eraser:I('<path d="M4 15l9-9 7 7-7 7H9zM9 10l7 7"/>'),ext:I('<path d="M2 22L22 2"/><circle cx="9" cy="15" r="2"/><circle cx="15" cy="9" r="2"/>'),hray:I('<path d="M5 12h17"/><circle cx="5" cy="12" r="2"/>'),cross:I('<path d="M12 2v20M2 12h20"/>'),channel:I('<path d="M3 16L17 4M7 21L21 9"/>'),fibext:I('<path d="M3 20L9 8l5 7 7-11M14 20h8M14 16h8"/>'),arrow:I('<path d="M5 19L19 5M10 5h9v9"/>'),ellipse:I('<ellipse cx="12" cy="12" rx="9" ry="6"/>'),path:I('<path d="M3 18l5-9 6 5 7-10"/>'),flag:I('<path d="M6 21V4l12 4-12 5"/>'),markup:I('<path d="M12 4l7 8h-4v8H9v-8H5z"/>'),markdn:I('<path d="M12 20l7-8h-4V4H9v8H5z"/>'),long:I('<path d="M4 4h16v8H4zM4 12h16v8H4z"/><path d="M12 10V6M10 8l2-2 2 2"/>'),short:I('<path d="M4 4h16v8H4zM4 12h16v8H4z"/><path d="M12 14v4M10 16l2 2 2-2"/>'),prange:I('<path d="M4 4h16M4 20h16M12 6v12M9 9l3-3 3 3M9 15l3 3 3-3"/>'),drange:I('<path d="M4 4v16M20 4v16M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3"/>'),zin:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>'),zout:I('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>'),magnet:I('<path d="M6 3v9a6 6 0 0012 0V3h-4v9a2 2 0 01-4 0V3z"/>'),
  lock:I('<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 018 0v3"/>'),eye:I('<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>'),trash:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
  menu:I('<path d="M4 7h16M4 12h16M4 17h16"/>'),undo:I('<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>'),redo:I('<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>'),cam:I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),full:I('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>')};
-const names={cursor:'Курсор (Esc)',trend:'Линия тренда (Alt+T)',ray:'Луч',hline:'Горизонтальная линия (Alt+H)',vline:'Вертикальная линия (Alt+V)',rect:'Прямоугольник',fib:'Уровни Фибоначчи (Alt+F)',brush:'Кисть',text:'Заметка',measure:'Линейка (Shift+клик)'};
+const names={cursor:'Курсор (Esc)',eraser:'Ластик',trend:'Линия тренда (Alt+T)',ray:'Луч',ext:'Продлённая линия',hline:'Горизонтальная линия (Alt+H)',hray:'Горизонтальный луч',vline:'Вертикальная линия (Alt+V)',cross:'Перекрёстные линии',channel:'Параллельный канал',
+ fib:'Уровни Фибоначчи (Alt+F)',fibext:'Расширение Фибоначчи',brush:'Кисть',arrow:'Стрелка',rect:'Прямоугольник',ellipse:'Эллипс',path:'Ломаная (двойной клик завершает)',text:'Заметка',flag:'Флажок',markup:'Метка «вверх»',markdn:'Метка «вниз»',long:'Длинная позиция',short:'Короткая позиция',prange:'Диапазон цены',drange:'Диапазон дат',measure:'Линейка (Shift+клик)'};
+const GROUPS=[['Курсор',['cursor','eraser']],['Линии',['trend','ray','ext','arrow','hline','hray','vline','cross','channel']],['Фибоначчи',['fib','fibext']],['Фигуры',['rect','ellipse','path','brush']],['Заметки и метки',['text','flag','markup','markdn']],['Прогноз и измерения',['long','short','prange','drange','measure']]];
+const current=GROUPS.map(g=>g[1][0]);
 const btns=[]; function add(to,html,title,fn,on){const b=document.createElement('button');b.innerHTML=html;b.title=title;b.onclick=e=>{e.stopPropagation();fn(e);sync();};$(to).appendChild(b);btns.push([b,on]);return b;}
 const sep=(to,c='sep')=>{const d=document.createElement(c==='hr'?'hr':'div');if(c!=='hr')d.className=c;$(to).appendChild(d);};
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',2600);}
-function setTool(t){tool=t;draft=null;sel=-1;cv.classList.toggle('draw',t!=='cursor'); if(t!=='cursor'){hidden=false; if(!one.includes(t)&&t!=='brush')toast('Нажми на график и тяни, или кликни в двух точках');} sync();}
-Object.keys(names).forEach(k=>add('tools',icons[k],names[k],()=>setTool(k),()=>tool===k));
+function setTool(t,keep){tool=t;draft=null;if(!keep)sel=-1;cv.classList.toggle('draw',t!=='cursor'); if(t!=='cursor'){hidden=false; const hint=t==='path'?'Кликай по точкам, двойной клик завершает':t==='eraser'?'Кликни по рисунку, чтобы стереть':(!one.includes(t)&&t!=='brush')?'Нажми и тяни, или кликни в двух точках':'';if(hint)toast(hint);} const gi=GROUPS.findIndex(g=>g[1].includes(t));if(gi>=0){current[gi]=t;gbtn[gi].innerHTML=icons[t];gbtn[gi].title=names[t]+' — нажми, чтобы выбрать другой инструмент';} sync();}
+const gbtn=GROUPS.map((g,i)=>add('tools',icons[current[i]],g[0]+' ▸',e=>{const y=e.currentTarget.getBoundingClientRect().top;const p=$('fly');p.innerHTML=`<div class="hd">${g[0]}</div>`;
+ g[1].forEach(k=>{const d=document.createElement('div');d.className='it';d.innerHTML=`<b>${icons[k]}${names[k].replace(/ \(.*\)/,'')}</b><small>${(names[k].match(/\((.*)\)/)||['',''])[1]}</small>`;d.onclick=()=>{p.style.display='none';setTool(k);};p.appendChild(d);});
+ document.querySelectorAll('.pop').forEach(q=>q.style.display='none');p.style.display='block';p.style.left='48px';p.style.top=Math.max(4,Math.min(y,window.innerHeight-p.offsetHeight-8))+'px';},()=>g[1].includes(tool)));
 sep('tools','hr');
 add('tools',icons.zin,'Приблизить',()=>zoom(.7)); add('tools',icons.zout,'Отдалить',()=>zoom(1.4));
 add('tools',icons.magnet,'Магнит: прилипать к OHLC',()=>S.magnet=!S.magnet,()=>S.magnet);
@@ -582,6 +769,40 @@ add('tools',icons.trash,'Удалить выбранный рисунок или
 function remove(){if(!shapes.length)return;commit(); if(sel>=0)shapes.splice(sel,1); else shapes=[]; sel=-1;save();toast('Удалено. Вернуть: Ctrl+Z');}
 function doUndo(){if(!undo.length)return;redo.push(JSON.stringify(shapes));shapes=JSON.parse(undo.pop());sel=-1;save();}
 function doRedo(){if(!redo.length)return;undo.push(JSON.stringify(shapes));shapes=JSON.parse(redo.pop());sel=-1;save();}
+const COLORS=['#2962ff','#0ca678','#f03e5c','#f59f00','#7048e8','#1b2233'];
+let shown=-2;
+function floatBar(){const want=(sel>=0&&sel<shapes.length&&tool==='cursor'&&!hidden)?sel:-1; if(want===shown)return; shown=want; const p=$('float'); p.innerHTML=''; p.style.display=want<0?'none':'flex'; if(want<0)return;
+ COLORS.forEach(c=>{const i=document.createElement('i');i.style.background=c;i.onclick=()=>{commit();shapes[sel].color=c;save();};p.appendChild(i);});
+ [['Толщина',()=>{commit();shapes[sel].w=((shapes[sel].w||1.5)%4.5)+1.5;save();}],['Копия',()=>{commit();const z=JSON.parse(JSON.stringify(shapes[sel])),dp=z.a.p*.02,m=q=>({t:q.t,p:q.p+dp});z.a=m(z.a);if(z.b)z.b=m(z.b);if(z.c)z.c=m(z.c);if(z.pts)z.pts=z.pts.map(m);shapes.push(z);sel=shapes.length-1;shown=-2;save();}],['Удалить',remove]].forEach(([n,fn])=>{const b=document.createElement('button');b.textContent=n;b.onclick=fn;p.appendChild(b);});}
+['pointerdown','click'].forEach(ev=>$('float').addEventListener(ev,e=>e.stopPropagation()));
+function resetScale(){S.invert=false;S.mode=0;ch.priceScale(side()).applyOptions({autoScale:true,invertScale:false,mode:0});range(S.range);sync();}
+function menuAt(id,x,y){document.querySelectorAll('.pop').forEach(q=>q.style.display='none');const p=$(id);p.style.display='block';p.style.left=Math.max(4,Math.min(x,window.innerWidth-p.offsetWidth-8))+'px';p.style.top=Math.max(4,Math.min(y,window.innerHeight-p.offsetHeight-8))+'px';}
+function row(p,text,hint,checked,fn){const d=document.createElement('div');d.className='it';d.innerHTML=`<b><span class="ck">${checked?'✓':''}</span>${text}</b><small>${hint||''}</small>`;d.onclick=()=>fn();p.appendChild(d);}
+function scaleMenu(x,y){const p=$('scale');p.innerHTML='';const again=fn=>()=>{fn();sync();scaleMenu(x,y);},hr=()=>p.appendChild(document.createElement('hr')),hd=t=>p.insertAdjacentHTML('beforeend',`<div class="hd">${t}</div>`);
+ row(p,'Сбросить шкалу цены','Alt+R',false,()=>{resetScale();p.style.display='none';});hr();
+ row(p,'Авто (по видимым данным)','',ch.priceScale(side()).options().autoScale,again(()=>ch.priceScale(side()).applyOptions({autoScale:!ch.priceScale(side()).options().autoScale})));
+ row(p,'Масштаб только по цене','',S.only,again(()=>S.only=!S.only)); row(p,'Перевернуть шкалу','Alt+I',S.invert,again(()=>S.invert=!S.invert));hr();
+ [['Обычная',0,''],['Проценты',2,'Alt+P'],['Индекс: начало = 100',3,''],['Логарифмическая',1,'Alt+L']].forEach(([n,m,h])=>row(p,n,h,S.mode===m,again(()=>S.mode=m)));hr();
+ row(p,S.left?'Перенести шкалу вправо':'Перенести шкалу влево','',false,again(()=>S.left=!S.left));hr();
+ hd('Подписи'); row(p,'Последняя цена','',S.lastLabel,again(()=>S.lastLabel=!S.lastLabel)); row(p,'Значения индикаторов','',S.indLabels,again(()=>S.indLabels=!S.indLabels));
+ hd('Линии'); row(p,'Линия последней цены','',S.priceLine,again(()=>S.priceLine=!S.priceLine)); row(p,'Вчерашнее закрытие','',S.prevClose,again(()=>S.prevClose=!S.prevClose)); row(p,'Максимум и минимум периода','',S.hiLo,again(()=>S.hiLo=!S.hiLo));
+ hr(); row(p,'Кнопка «+» на шкале','',S.plus,again(()=>S.plus=!S.plus)); row(p,'Другие настройки…','',false,()=>moreMenu(x,y)); menuAt('scale',x,y);}
+function moreMenu(x,y){const p=$('more');p.innerHTML='<div class="hd">Настройки графика</div>';
+ [['Цвет роста','up'],['Цвет падения','down']].forEach(([n,k])=>{const l=document.createElement('label');l.innerHTML=`${n}<input type="color" value="${S[k]}">`;l.querySelector('input').oninput=e=>{S[k]=e.target.value;sync();};p.appendChild(l);});
+ [['Тёмная тема','dark'],['Сетка','grid'],['Водяной знак','mark'],['Магнит к свечам','magnet']].forEach(([n,k])=>row(p,n,'',S[k],()=>{S[k]=!S[k];sync();moreMenu(x,y);}));
+ row(p,'Вернуть настройки по умолчанию','',false,()=>{Object.assign(S,{mode:0,invert:false,left:false,only:false,lastLabel:true,indLabels:false,prevClose:false,hiLo:false,priceLine:true,plus:true,mark:false,up:'#0ca678',down:'#f03e5c',dark:false,grid:true});sync();p.style.display='none';});menuAt('more',x,y);}
+let extra=[];
+function priceLines(){extra.forEach(([s,l])=>s.removePriceLine(l));extra=[];const n=replay??N,put=(p,t,c)=>extra.push([act(),act().createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t,axisLabelVisible:true})]);
+ if(S.prevClose&&n>1)put(D.c[n-2],'вчера','#8b91a3'); if(S.hiLo){put(Math.max(...D.h.slice(0,n)),'макс','#0ca678');put(Math.min(...D.l.slice(0,n)),'мин','#f03e5c');}}
+let plusPrice=null;
+ch.subscribeCrosshairMove(p=>{if(!S.plus||tool!=='cursor'||!p.point)return;const v=act().coordinateToPrice(p.point.y);if(v===null)return;plusPrice=v;const b=$('plus');b.style.display='inline-flex';b.style.top=(p.point.y-9)+'px';
+ b.style.left=S.left?(off()+2)+'px':($('c').clientWidth-sw('right')-21)+'px';});
+$('main').addEventListener('mouseleave',()=>$('plus').style.display='none'); $('plus').addEventListener('pointerdown',e=>e.stopPropagation(),true);
+$('plus').onclick=e=>{e.stopPropagation();if(plusPrice===null)return;commit();shapes.push({type:'hline',a:{t:D.t[N-1],p:plusPrice}});save();toast('Уровень добавлен: '+f(plusPrice));};
+$('main').addEventListener('contextmenu',e=>{e.preventDefault();if(draft){draft=null;setTool('cursor');return;}const r=$('main').getBoundingClientRect(),x=e.clientX-r.left,onScale=S.left?x<off():x>r.width-sw('right');
+ if(onScale){scaleMenu(e.clientX,e.clientY);return;}const p=$('scale'),q=point(e),close_=()=>p.style.display='none';p.innerHTML='';
+ if(q){row(p,'Уровень по цене '+f(q.p),'',false,()=>{commit();shapes.push({type:'hline',a:{t:q.t,p:q.p}});save();close_();});row(p,'Скопировать цену','',false,()=>{try{navigator.clipboard.writeText(String(q.p));}catch(_){}close_();});}
+ row(p,'Сбросить график','Alt+R',false,()=>{resetScale();close_();});row(p,'Настройки шкалы…','',false,()=>scaleMenu(e.clientX,e.clientY));row(p,'Удалить все рисунки','',false,()=>{sel=-1;remove();close_();});menuAt('scale',e.clientX,e.clientY);});
 function zoom(k){const r=ch.timeScale().getVisibleLogicalRange();if(!r)return;const w=(r.to-r.from)*k;ch.timeScale().setVisibleLogicalRange({from:r.to-w,to:r.to});}
 add('top',icons.menu,'Меню',()=>pop('menu',6)); sep('top');
 const sl=document.createElement('select'); sl.style.cssText='border:0;background:transparent;color:inherit;font:500 12px system-ui;padding:5px';
@@ -608,31 +829,38 @@ function range(k){const end=D.t[(replay??N)-1];let d=RG[k];if(d===-1)d=(end-Date
 D.ranges.forEach(k=>add('bottom',k,'Показать период',()=>{S.range=k;range(k);},()=>S.range===k));
 sep('bottom','grow'); const clk=document.createElement('span');clk.id='clock';$('bottom').appendChild(clk);
 setInterval(()=>clk.textContent=new Date().toISOString().slice(11,19)+' UTC',1000);
-add('bottom','%','Шкала в процентах',()=>{S.pct=!S.pct;S.log=false;},()=>S.pct); add('bottom','лог','Логарифмическая шкала',()=>{S.log=!S.log;S.pct=false;},()=>S.log);
-add('bottom','авто','Вернуть масштаб (двойной клик по шкале)',()=>{ch.priceScale('right').applyOptions({autoScale:true});range(S.range);});
+add('bottom','%','Шкала в процентах',()=>{S.mode=S.mode===2?0:2;},()=>S.mode===2); add('bottom','лог','Логарифмическая шкала',()=>{S.mode=S.mode===1?0:1;},()=>S.mode===1);
+add('bottom','авто','Вернуть масштаб (двойной клик по шкале)',()=>{ch.priceScale(side()).applyOptions({autoScale:true});range(S.range);});
+add('bottom','⚙','Настройки шкалы цены',e=>{const r=e.currentTarget.getBoundingClientRect();scaleMenu(r.left-220,r.top-560);});
 function pop(id,x){const p=$(id),o=p.style.display==='block';document.querySelectorAll('.pop').forEach(q=>q.style.display='none');p.style.display=o?'none':'block';p.style.left=x+'px';p.style.top='44px';}
 function check(to,label,k){const l=document.createElement('label');l.innerHTML=label+'<input type="checkbox">';const c=l.querySelector('input');c.checked=S[k];c.onchange=()=>{S[k]=c.checked;sync();};$(to).appendChild(l);}
 [['Скользящие средние MA 7/25/99','ma'],['EMA 20/50','ema'],['Полосы Боллинджера','bb'],['Объём','vol'],['RSI 14','rsi'],['MACD 12/26/9','macd']].forEach(x=>check('inds',...x));
 check('menu','Тёмная тема графика','dark'); check('menu','Сетка','grid'); check('menu','Панель рисования','tools');
 const item=(t,h,fn)=>{const d=document.createElement('div');d.className='it';d.innerHTML=t+`<small>${h}</small>`;d.onclick=fn;$('menu').appendChild(d);};
-item('Во весь экран','Shift+F',full); item('Горячие клавиши','',()=>{alert('Alt+T — линия тренда\nAlt+H — горизонтальная линия\nAlt+V — вертикальная линия\nAlt+F — Фибоначчи\nShift+клик — линейка\nEsc — курсор\nDelete — удалить выбранное\nCtrl+Z / Ctrl+Y — отменить / вернуть\nShift+F — полный экран');});
-item('Очистить все рисунки','',()=>{sel=-1;remove();});
+item('Во весь экран','Shift+F',full); item('Горячие клавиши','',()=>{alert('Alt+R — сбросить шкалу\nAlt+I — перевернуть шкалу\nAlt+P — проценты\nAlt+L — логарифмическая\nAlt+T — линия тренда\nAlt+H — горизонтальная линия\nAlt+V — вертикальная линия\nAlt+F — Фибоначчи\nShift+клик — линейка\nEsc — курсор\nDelete — удалить выбранное\nCtrl+Z / Ctrl+Y — отменить / вернуть\nShift+F — полный экран');});
+item('Очистить все рисунки','',()=>{sel=-1;remove();}); item('Настройки графика…','',()=>{moreMenu(6,44);});
 document.querySelectorAll('.pop').forEach(p=>p.onclick=e=>e.stopPropagation()); document.addEventListener('click',()=>document.querySelectorAll('.pop').forEach(p=>p.style.display='none'));
 $('main').addEventListener('pointerdown',e=>{document.querySelectorAll('.pop').forEach(p=>p.style.display='none'); if(e.shiftKey&&tool==='cursor'){e.stopPropagation();e.preventDefault();setTool('measure');const q=point(e);if(q)draft={type:'measure',a:{t:q.t,p:q.p},b:{t:q.t,p:q.p},px:q.x,py:q.y};}},true);
-document.addEventListener('keydown',e=>{const k=e.code; if(e.altKey&&{KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]){e.preventDefault();setTool({KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]);}
+document.addEventListener('keydown',e=>{const k=e.code; if(e.altKey&&k==='KeyR'){e.preventDefault();resetScale();return;} if(e.altKey&&{KeyI:1,KeyP:1,KeyL:1}[k]){e.preventDefault();if(k==='KeyI')S.invert=!S.invert;else{const m=k==='KeyP'?2:1;S.mode=S.mode===m?0:m;}sync();return;} if(e.altKey&&{KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]){e.preventDefault();setTool({KeyT:'trend',KeyH:'hline',KeyV:'vline',KeyF:'fib'}[k]);}
  else if(k==='Escape')setTool('cursor'); else if((k==='Delete'||k==='Backspace')&&sel>=0){remove();} else if(e.ctrlKey&&k==='KeyZ'){e.preventDefault();doUndo();} else if(e.ctrlKey&&k==='KeyY'){e.preventDefault();doRedo();} else if(e.shiftKey&&k==='KeyF')full(); sync();});
-function sync(){for(const k in main)main[k].applyOptions({visible:k===S.type}); for(const k in ind)lines[k].forEach(s=>s.applyOptions({visible:S[k]})); vol.applyOptions({visible:S.vol}); cmp.applyOptions({visible:S.cmp});
+function sync(){const all=[...Object.values(main),...Object.values(lines).flat(),cmp];
+ ch.applyOptions({leftPriceScale:{visible:S.left,minimumWidth:76},rightPriceScale:{visible:!S.left},watermark:{visible:S.mark,text:D.sym,fontSize:90,color:S.dark?'rgba(255,255,255,.06)':'rgba(0,0,0,.05)'}});
+ all.forEach(s=>s.applyOptions({priceScaleId:side(),autoscaleInfoProvider:(S.only&&!Object.values(main).includes(s))?()=>null:(orig=>orig())}));
+ for(const k in main)main[k].applyOptions({visible:k===S.type,lastValueVisible:S.lastLabel,priceLineVisible:S.priceLine});
+ main.candle.applyOptions({upColor:S.up,downColor:S.down,wickUpColor:S.up,wickDownColor:S.down}); main.hollow.applyOptions({downColor:S.down,borderUpColor:S.up,borderDownColor:S.down,wickUpColor:S.up,wickDownColor:S.down}); main.bar.applyOptions({upColor:S.up,downColor:S.down});
+ Object.values(lines).flat().forEach(s=>s.applyOptions({lastValueVisible:S.indLabels})); for(const k in ind)lines[k].forEach(s=>s.applyOptions({visible:S[k]})); vol.applyOptions({visible:S.vol}); cmp.applyOptions({visible:S.cmp});
  $('rsi').style.display=S.rsi?'block':'none'; $('macd').style.display=S.macd?'block':'none'; $('tools').style.display=S.tools?'flex':'none';
  document.body.classList.toggle('dark',S.dark); const g=S.dark?'#1f2330':'#f3f4f8', bd=S.dark?'#2a2e39':'#eaecf2';
  [ch,rc,mc].forEach(c=>c.applyOptions({layout:{background:{color:S.dark?'#131722':'#fff'},textColor:S.dark?'#8b91a3':'#6b7385',fontFamily:'Geist, system-ui'},grid:{vertLines:{color:g,visible:S.grid},horzLines:{color:g,visible:S.grid}},rightPriceScale:{borderColor:bd},timeScale:{borderColor:bd}}));
- ch.priceScale('right').applyOptions({mode:S.log?1:(S.pct?2:0)}); pl.style.display=nx.style.display=replay===null?'none':'inline-flex';
+ ch.priceScale(side()).applyOptions({mode:S.mode,invertScale:S.invert,borderColor:bd}); priceLines(); pl.style.display=nx.style.display=replay===null?'none':'inline-flex';
  btns.forEach(([b,on])=>{if(on)b.classList.toggle('on',!!on());}); legend((replay??N)-1); store.set('vola_chart2',S);}
 feed(); sync(); loop(); requestAnimationFrame(()=>range(S.range));
 })();
 </script></body></html>
 """
 
-INTERVALS = {"15м": ("15m", 20, None, ["1Д", "1Н", "Всё"], "1Д"), "1ч": ("1h", 120, None, ["1Н", "1М", "3М", "Всё"], "1М"),
+INTERVALS = {"1м": ("1m", 5, None, ["1Д", "5Д", "Всё"], "1Д"), "5м": ("5m", 30, None, ["1Д", "5Д", "1М", "Всё"], "5Д"),
+             "15м": ("15m", 20, None, ["1Д", "1Н", "Всё"], "1Д"), "1ч": ("1h", 120, None, ["1Н", "1М", "3М", "Всё"], "1М"),
              "4ч": ("1h", 700, "4h", ["1М", "3М", "6М", "1Г", "Всё"], "3М"), "1д": ("1d", 1355, None, ["5Д", "1М", "3М", "6М", "YTD", "1Г", "3Г"], "3Г"),
              "1н": ("1wk", 2600, None, ["1Г", "3Г", "Всё"], "3Г")}
 
@@ -731,14 +959,16 @@ def coin_page():
     daily = candles(t, "1d", 1355)
     if daily is None:
         daily = saved[saved["Ticker"] == t].drop(columns="Ticker").reset_index(drop=True)
-    terminal(t)
-    left, right = st.columns([1, 1.15])
+    left, right = st.columns([3, 1])
     with left:
-        with st.container(border=True):
-            risk_panel(t, daily)
-    with right:
+        terminal(t)
         with st.container(border=True):
             big_moves(daily)
+    with right:
+        coin_info(t)
+        performance(daily)
+        with st.container(border=True):
+            risk_panel(t, daily)
     t1, t2, t3 = st.tabs(["История волатильности", "Просадки", "Монеты похожего размера"])
     with t1:
         if t in hist.columns:
@@ -975,7 +1205,7 @@ def research_page():
 
 
 
-{"Рынок": market_page, "Монета": coin_page, "Сравнение": compare_page, "Портфель": portfolio_page,
+{"Главная": home_page, "Рынок": market_page, "Монета": coin_page, "Сравнение": compare_page, "Портфель": portfolio_page,
  "Конвертер": converter_page, "Исследование": research_page}[page]()
 
 items = "".join(f'<span><b>{df.loc[t, "sym"]}</b> &#36;{price(last(t))} {pct(change(t))}</span>'
